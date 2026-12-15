@@ -18,7 +18,7 @@ import io.github.oldmatex.keychange.logic.LongPressTracker
 
 /**
  * Receives the volume key events (accessibility key filter) and hands them to [LongPressTracker], which only times
- * the hold: a short press always reaches the foreground app untouched.
+ * the hold: a short press reaches the foreground app untouched unless that button's normal function is switched off.
  */
 class KeyChangeService : AccessibilityService() {
 
@@ -52,7 +52,7 @@ class KeyChangeService : AccessibilityService() {
         }
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> tracker.onDown(key, event.repeatCount)
-            KeyEvent.ACTION_UP -> { tracker.onUp(key); false }
+            KeyEvent.ACTION_UP -> tracker.onUp(key)
             else -> false
         }
     }

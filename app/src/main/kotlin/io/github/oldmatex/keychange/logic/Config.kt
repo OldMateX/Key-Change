@@ -17,9 +17,17 @@ enum class ActionType(val label: String) {
     }
 }
 
-/** One button's long-press setting. [appPackage] is only used by [ActionType.OPEN_APP]. */
-data class KeyConfig(val action: ActionType = ActionType.NONE, val appPackage: String? = null) {
-    /** Open app with no app chosen does nothing, so the button is left completely alone. */
+/**
+ * One button's settings. [action] is the long-press action ([appPackage] is only used by [ActionType.OPEN_APP]).
+ * [blockShort] switches the button's normal function off (a short press does nothing, the key never reaches any app);
+ * it is independent of the long-press action, in both directions.
+ */
+data class KeyConfig(
+    val action: ActionType = ActionType.NONE,
+    val appPackage: String? = null,
+    val blockShort: Boolean = false,
+) {
+    /** Whether the long press does anything. Open app with no app chosen does nothing. */
     val active: Boolean
         get() = action != ActionType.NONE && !(action == ActionType.OPEN_APP && appPackage.isNullOrBlank())
 }

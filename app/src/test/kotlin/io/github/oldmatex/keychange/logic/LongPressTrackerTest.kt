@@ -97,4 +97,61 @@ class LongPressTrackerTest {
         clock.advance(10_000)
         assertTrue(fired.isEmpty())
     }
+
+    // --- short press switched off ("blockShort") ---
+
+    @Test fun blockedShortPressIsSwallowedCompletelyAndDoesNothing() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold - 1)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        clock.advance(5000)
+        assertTrue(fired.isEmpty())
+    }
+
+    @Test fun blockedButtonStillLongPresses() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold)
+        assertEquals(listOf(Key.VOLUME_DOWN to ActionType.OPEN_APP), fired)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 1)) // repeats swallowed too
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun blockedShortPressWithNoLongPressActionSwallowsEverythingAndFiresNothing() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(10_000)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 5))
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertTrue(fired.isEmpty())
+    }
+
+    @Test fun longPressWithNormalShortPressPassesTheFirstDownAndUp() {
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold)
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun blockingOneButtonLeavesTheOtherAlone() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onDown(Key.VOLUME_UP, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_UP))
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun masterSwitchOffSwallowsNothingEvenIfBlocked() {
+        config = config.copy(enabled = false, volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun anInFlightPressKeepsTheDecisionMadeAtItsFirstDown() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = false)) // setting changed mid-press
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN)) // its up is still swallowed, so the app never sees a lone up
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0)) // the next press follows the new setting
+    }
 }

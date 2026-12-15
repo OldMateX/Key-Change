@@ -23,6 +23,7 @@ class Prefs(context: Context) {
     private fun loadKey(key: Key) = KeyConfig(
         action = ActionType.fromName(p.getString("${key.name}_action", null)),
         appPackage = p.getString("${key.name}_app", null),
+        blockShort = p.getBoolean("${key.name}_block_short", false),
     )
 
     fun setEnabled(v: Boolean) = p.edit().putBoolean(ENABLED, v).apply()
@@ -32,6 +33,7 @@ class Prefs(context: Context) {
     fun setKey(key: Key, cfg: KeyConfig) = p.edit()
         .putString("${key.name}_action", cfg.action.name)
         .putString("${key.name}_app", cfg.appPackage)
+        .putBoolean("${key.name}_block_short", cfg.blockShort)
         .apply()
 
     private companion object {

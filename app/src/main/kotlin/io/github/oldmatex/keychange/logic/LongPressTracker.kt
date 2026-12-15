@@ -8,9 +8,12 @@ interface Clock {
 }
 
 /**
- * Times long presses of the volume buttons. It never swallows a key: a short press, and the first key-down of every
- * press, always go through untouched, so apps (KOReader, EinkBro ...) and the volume HUD behave as without Key Change.
+ * Times long presses of the volume buttons. By default it never swallows a key: a short press, and the first key-down
+ * of every press, go through untouched, so apps (KOReader, EinkBro ...) and the volume HUD behave as without Key Change.
  * Only the auto-repeats that follow a fired long press are swallowed, which stops the firmware's own long-press action.
+ *
+ * A button whose short press is blocked ([KeyConfig.blockShort]) is swallowed completely (down, repeats and up), whatever
+ * its long-press action; its long press still works, because the timing does not depend on the key reaching any app.
  *
  * Everything that touches Android (receiving key events, running the action) is done by the service.
  *
@@ -25,6 +28,8 @@ class LongPressTracker(
     private class State {
         var timer: Runnable? = null
         var fired = false
+        /** This press was swallowed from its first down, so its repeats and its up are too. */
+        var swallowed = false
     }
 
     private val states = Key.values().associateWith { State() }
@@ -38,7 +43,8 @@ class LongPressTracker(
             state.fired = false
             val cfg = config()
             val keyCfg = cfg.forKey(key)
-            if (!cfg.enabled || !keyCfg.active) return false // nothing to do: the key is left completely alone
+            state.swallowed = cfg.enabled && keyCfg.blockShort
+            if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: at most the normal function is off
             val t = Runnable {
                 state.timer = null
                 state.fired = true
@@ -51,20 +57,24 @@ class LongPressTracker(
             }
             state.timer = t
             clock.post(t, Limits.coerceHold(cfg.holdMs))
-            return false
+            return state.swallowed
         }
         // The firmware's own long-press detection works on repeats; once ours has fired, don't pass them on.
-        return state.fired
+        return state.swallowed || state.fired
     }
 
-    fun onUp(key: Key) {
+    /** @return true if the key event must be swallowed (when this press was swallowed from its first down) */
+    fun onUp(key: Key): Boolean {
         val state = states.getValue(key)
         cancel(state)
+        val swallow = state.swallowed
         state.fired = false
+        state.swallowed = false
+        return swallow
     }
 
     /** Stops everything pending (service switched off or interrupted). */
-    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false }
+    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.swallowed = false }
 
     private fun cancel(state: State) {
         state.timer?.let(clock::remove)

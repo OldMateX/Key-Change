@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         val cfg = prefs.load()
 
         column.addView(label("Key Change", 28f, true))
-        column.addView(label("Long-press the volume buttons to do something. A short press is never touched.", 14f))
+        column.addView(label("Give each volume button a long-press action, and choose whether its normal (short press) function stays on.", 14f))
         column.addView(gap())
 
         val on = serviceEnabled()
@@ -86,8 +86,8 @@ class MainActivity : Activity() {
         })
         column.addView(gap())
 
-        addKeySection(Key.VOLUME_DOWN, "Volume Down - long press", cfg.volumeDown)
-        addKeySection(Key.VOLUME_UP, "Volume Up - long press", cfg.volumeUp)
+        addKeySection(Key.VOLUME_DOWN, "Volume Down", cfg.volumeDown)
+        addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
 
         column.addView(label("Hold time", 18f, true))
         column.addView(label("${cfg.holdMs} ms", 16f))
@@ -107,7 +107,14 @@ class MainActivity : Activity() {
 
     private fun addKeySection(key: Key, title: String, keyCfg: KeyConfig) {
         column.addView(label(title, 18f, true))
-        column.addView(button("Action: ${keyCfg.action.label}") { chooseAction(key) })
+        column.addView(button("Short press: ${if (keyCfg.blockShort) "off (does nothing)" else "normal"}") {
+            prefs.setKey(key, prefs.load().forKey(key).let { it.copy(blockShort = !it.blockShort) })
+            render()
+        })
+        if (keyCfg.blockShort) {
+            column.addView(label("The button's normal function is off in every app: no volume change, no paging.", 13f))
+        }
+        column.addView(button("Long press: ${keyCfg.action.label}") { chooseAction(key) })
         if (keyCfg.action == ActionType.OPEN_APP) {
             column.addView(button("App: ${AppLister.labelFor(this, keyCfg.appPackage)}") { chooseApp(key) })
         }
@@ -117,7 +124,7 @@ class MainActivity : Activity() {
     private fun chooseAction(key: Key) {
         val actions = ActionType.values()
         AlertDialog.Builder(this)
-            .setTitle("Action")
+            .setTitle("Long press")
             .setItems(actions.map { it.label }.toTypedArray()) { _, i ->
                 val old = prefs.load().forKey(key)
                 prefs.setKey(key, old.copy(action = actions[i]))
