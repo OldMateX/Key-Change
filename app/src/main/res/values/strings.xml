@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_description">Key Change times how long you hold the volume buttons and then runs the action you chose, such as opening an app. It never blocks or changes a short press, and sends nothing off the device.</string>
+</resources>

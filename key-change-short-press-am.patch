@@ -1,0 +1,297 @@
+From e2be64219a32e0acfe32463e201bfac1f335afba Mon Sep 17 00:00:00 2001
+From: OldMateX <oldmatex@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:37:51 +1030
+Subject: [PATCH] Per-button "Short press: normal / off", independent of the
+ long-press action
+
+With the short press off the whole key is swallowed (down, repeats, up) so the volume change and HUD never happen,
+while the long press still fires; and the other way round. Tracker returns whether the up must be swallowed too, and
+remembers the decision made at each press's first down.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QPkHZQN2Lcs3vX1GZD4xv5
+---
+ README.md                                     |  4 +-
+ .../oldmatex/keychange/KeyChangeService.kt    |  4 +-
+ .../github/oldmatex/keychange/MainActivity.kt | 17 ++++--
+ .../io/github/oldmatex/keychange/Prefs.kt     |  2 +
+ .../github/oldmatex/keychange/logic/Config.kt | 14 ++++-
+ .../keychange/logic/LongPressTracker.kt       | 24 +++++---
+ .../keychange/logic/LongPressTrackerTest.kt   | 57 +++++++++++++++++++
+ 7 files changed, 104 insertions(+), 18 deletions(-)
+
+diff --git a/README.md b/README.md
+index 99bbbd6..3a0dd66 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ Long-press the volume buttons to open an app, go Home, open Recent apps or take a screenshot - without ever touching a normal press. Made for e-ink readers (built on a Hanvon/Boox Clear7, Android 11) but works on any Android 8+ device.
+ 
+-**How it works.** Key Change is an accessibility service that watches the two volume buttons. A short press always goes straight through to whatever app is open, exactly as without Key Change (no double taps, no change to how KOReader or EinkBro page). It only times how long you hold a button; when the hold time (500 ms by default, adjustable) is reached it runs the action you chose for that button. No network access, no analytics.
++**How it works.** Key Change is an accessibility service that watches the two volume buttons. A short press goes straight through to whatever app is open, exactly as without Key Change (no double taps, no change to how KOReader or EinkBro page), unless you switch that button's short press off. It only times how long you hold a button; when the hold time (500 ms by default, adjustable) is reached it runs the action you chose for that button. No network access, no analytics.
+ 
+ ## Use
+ 1. Install and open Key Change.
+@@ -10,6 +10,8 @@ Long-press the volume buttons to open an app, go Home, open Recent apps or take
+ 3. For Volume Down and Volume Up choose an action: Nothing, Open app, Home, Recent apps or Screenshot. Open app lists launcher apps first, then everything else alphabetically.
+ 4. If your device has its own long-press setting for the volume buttons, set that to None.
+ 
++Each button also has a "Short press" switch: set it to off and the button's normal function (volume, paging) does nothing in every app, while its long press keeps working (or the other way round: long press off, short press normal). Both can be set independently.
++
+ *Advanced > Troubleshooting* can show a short message each time a long press fires, to check the device passes the key to Key Change at all.
+ 
+ ## Build
+diff --git a/app/src/main/kotlin/io/github/oldmatex/keychange/KeyChangeService.kt b/app/src/main/kotlin/io/github/oldmatex/keychange/KeyChangeService.kt
+index deb2c09..2b0b7b2 100644
+--- a/app/src/main/kotlin/io/github/oldmatex/keychange/KeyChangeService.kt
++++ b/app/src/main/kotlin/io/github/oldmatex/keychange/KeyChangeService.kt
+@@ -18,7 +18,7 @@ import io.github.oldmatex.keychange.logic.LongPressTracker
+ 
+ /**
+  * Receives the volume key events (accessibility key filter) and hands them to [LongPressTracker], which only times
+- * the hold: a short press always reaches the foreground app untouched.
++ * the hold: a short press reaches the foreground app untouched unless that button's normal function is switched off.
+  */
+ class KeyChangeService : AccessibilityService() {
+ 
+@@ -52,7 +52,7 @@ class KeyChangeService : AccessibilityService() {
+         }
+         return when (event.action) {
+             KeyEvent.ACTION_DOWN -> tracker.onDown(key, event.repeatCount)
+-            KeyEvent.ACTION_UP -> { tracker.onUp(key); false }
++            KeyEvent.ACTION_UP -> tracker.onUp(key)
+             else -> false
+         }
+     }
+diff --git a/app/src/main/kotlin/io/github/oldmatex/keychange/MainActivity.kt b/app/src/main/kotlin/io/github/oldmatex/keychange/MainActivity.kt
+index f7ff08d..7110a16 100644
+--- a/app/src/main/kotlin/io/github/oldmatex/keychange/MainActivity.kt
++++ b/app/src/main/kotlin/io/github/oldmatex/keychange/MainActivity.kt
+@@ -68,7 +68,7 @@ class MainActivity : Activity() {
+         val cfg = prefs.load()
+ 
+         column.addView(label("Key Change", 28f, true))
+-        column.addView(label("Long-press the volume buttons to do something. A short press is never touched.", 14f))
++        column.addView(label("Give each volume button a long-press action, and choose whether its normal (short press) function stays on.", 14f))
+         column.addView(gap())
+ 
+         val on = serviceEnabled()
+@@ -86,8 +86,8 @@ class MainActivity : Activity() {
+         })
+         column.addView(gap())
+ 
+-        addKeySection(Key.VOLUME_DOWN, "Volume Down - long press", cfg.volumeDown)
+-        addKeySection(Key.VOLUME_UP, "Volume Up - long press", cfg.volumeUp)
++        addKeySection(Key.VOLUME_DOWN, "Volume Down", cfg.volumeDown)
++        addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
+ 
+         column.addView(label("Hold time", 18f, true))
+         column.addView(label("${cfg.holdMs} ms", 16f))
+@@ -107,7 +107,14 @@ class MainActivity : Activity() {
+ 
+     private fun addKeySection(key: Key, title: String, keyCfg: KeyConfig) {
+         column.addView(label(title, 18f, true))
+-        column.addView(button("Action: ${keyCfg.action.label}") { chooseAction(key) })
++        column.addView(button("Short press: ${if (keyCfg.blockShort) "off (does nothing)" else "normal"}") {
++            prefs.setKey(key, prefs.load().forKey(key).let { it.copy(blockShort = !it.blockShort) })
++            render()
++        })
++        if (keyCfg.blockShort) {
++            column.addView(label("The button's normal function is off in every app: no volume change, no paging.", 13f))
++        }
++        column.addView(button("Long press: ${keyCfg.action.label}") { chooseAction(key) })
+         if (keyCfg.action == ActionType.OPEN_APP) {
+             column.addView(button("App: ${AppLister.labelFor(this, keyCfg.appPackage)}") { chooseApp(key) })
+         }
+@@ -117,7 +124,7 @@ class MainActivity : Activity() {
+     private fun chooseAction(key: Key) {
+         val actions = ActionType.values()
+         AlertDialog.Builder(this)
+-            .setTitle("Action")
++            .setTitle("Long press")
+             .setItems(actions.map { it.label }.toTypedArray()) { _, i ->
+                 val old = prefs.load().forKey(key)
+                 prefs.setKey(key, old.copy(action = actions[i]))
+diff --git a/app/src/main/kotlin/io/github/oldmatex/keychange/Prefs.kt b/app/src/main/kotlin/io/github/oldmatex/keychange/Prefs.kt
+index b95b3e3..b7ab6db 100644
+--- a/app/src/main/kotlin/io/github/oldmatex/keychange/Prefs.kt
++++ b/app/src/main/kotlin/io/github/oldmatex/keychange/Prefs.kt
+@@ -23,6 +23,7 @@ class Prefs(context: Context) {
+     private fun loadKey(key: Key) = KeyConfig(
+         action = ActionType.fromName(p.getString("${key.name}_action", null)),
+         appPackage = p.getString("${key.name}_app", null),
++        blockShort = p.getBoolean("${key.name}_block_short", false),
+     )
+ 
+     fun setEnabled(v: Boolean) = p.edit().putBoolean(ENABLED, v).apply()
+@@ -32,6 +33,7 @@ class Prefs(context: Context) {
+     fun setKey(key: Key, cfg: KeyConfig) = p.edit()
+         .putString("${key.name}_action", cfg.action.name)
+         .putString("${key.name}_app", cfg.appPackage)
++        .putBoolean("${key.name}_block_short", cfg.blockShort)
+         .apply()
+ 
+     private companion object {
+diff --git a/app/src/main/kotlin/io/github/oldmatex/keychange/logic/Config.kt b/app/src/main/kotlin/io/github/oldmatex/keychange/logic/Config.kt
+index 0578014..bfda2ac 100644
+--- a/app/src/main/kotlin/io/github/oldmatex/keychange/logic/Config.kt
++++ b/app/src/main/kotlin/io/github/oldmatex/keychange/logic/Config.kt
+@@ -17,9 +17,17 @@ enum class ActionType(val label: String) {
+     }
+ }
+ 
+-/** One button's long-press setting. [appPackage] is only used by [ActionType.OPEN_APP]. */
+-data class KeyConfig(val action: ActionType = ActionType.NONE, val appPackage: String? = null) {
+-    /** Open app with no app chosen does nothing, so the button is left completely alone. */
++/**
++ * One button's settings. [action] is the long-press action ([appPackage] is only used by [ActionType.OPEN_APP]).
++ * [blockShort] switches the button's normal function off (a short press does nothing, the key never reaches any app);
++ * it is independent of the long-press action, in both directions.
++ */
++data class KeyConfig(
++    val action: ActionType = ActionType.NONE,
++    val appPackage: String? = null,
++    val blockShort: Boolean = false,
++) {
++    /** Whether the long press does anything. Open app with no app chosen does nothing. */
+     val active: Boolean
+         get() = action != ActionType.NONE && !(action == ActionType.OPEN_APP && appPackage.isNullOrBlank())
+ }
+diff --git a/app/src/main/kotlin/io/github/oldmatex/keychange/logic/LongPressTracker.kt b/app/src/main/kotlin/io/github/oldmatex/keychange/logic/LongPressTracker.kt
+index 0d16077..583de11 100644
+--- a/app/src/main/kotlin/io/github/oldmatex/keychange/logic/LongPressTracker.kt
++++ b/app/src/main/kotlin/io/github/oldmatex/keychange/logic/LongPressTracker.kt
+@@ -8,10 +8,13 @@ interface Clock {
+ }
+ 
+ /**
+- * Times long presses of the volume buttons. It never swallows a key: a short press, and the first key-down of every
+- * press, always go through untouched, so apps (KOReader, EinkBro ...) and the volume HUD behave as without Key Change.
++ * Times long presses of the volume buttons. By default it never swallows a key: a short press, and the first key-down
++ * of every press, go through untouched, so apps (KOReader, EinkBro ...) and the volume HUD behave as without Key Change.
+  * Only the auto-repeats that follow a fired long press are swallowed, which stops the firmware's own long-press action.
+  *
++ * A button whose short press is blocked ([KeyConfig.blockShort]) is swallowed completely (down, repeats and up), whatever
++ * its long-press action; its long press still works, because the timing does not depend on the key reaching any app.
++ *
+  * Everything that touches Android (receiving key events, running the action) is done by the service.
+  *
+  * @param config read afresh on every key-down, so changes in the settings apply at once
+@@ -25,6 +28,8 @@ class LongPressTracker(
+     private class State {
+         var timer: Runnable? = null
+         var fired = false
++        /** This press was swallowed from its first down, so its repeats and its up are too. */
++        var swallowed = false
+     }
+ 
+     private val states = Key.values().associateWith { State() }
+@@ -38,7 +43,8 @@ class LongPressTracker(
+             state.fired = false
+             val cfg = config()
+             val keyCfg = cfg.forKey(key)
+-            if (!cfg.enabled || !keyCfg.active) return false // nothing to do: the key is left completely alone
++            state.swallowed = cfg.enabled && keyCfg.blockShort
++            if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: at most the normal function is off
+             val t = Runnable {
+                 state.timer = null
+                 state.fired = true
+@@ -51,20 +57,24 @@ class LongPressTracker(
+             }
+             state.timer = t
+             clock.post(t, Limits.coerceHold(cfg.holdMs))
+-            return false
++            return state.swallowed
+         }
+         // The firmware's own long-press detection works on repeats; once ours has fired, don't pass them on.
+-        return state.fired
++        return state.swallowed || state.fired
+     }
+ 
+-    fun onUp(key: Key) {
++    /** @return true if the key event must be swallowed (when this press was swallowed from its first down) */
++    fun onUp(key: Key): Boolean {
+         val state = states.getValue(key)
+         cancel(state)
++        val swallow = state.swallowed
+         state.fired = false
++        state.swallowed = false
++        return swallow
+     }
+ 
+     /** Stops everything pending (service switched off or interrupted). */
+-    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false }
++    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.swallowed = false }
+ 
+     private fun cancel(state: State) {
+         state.timer?.let(clock::remove)
+diff --git a/app/src/test/kotlin/io/github/oldmatex/keychange/logic/LongPressTrackerTest.kt b/app/src/test/kotlin/io/github/oldmatex/keychange/logic/LongPressTrackerTest.kt
+index 7ff55b9..b5c669b 100644
+--- a/app/src/test/kotlin/io/github/oldmatex/keychange/logic/LongPressTrackerTest.kt
++++ b/app/src/test/kotlin/io/github/oldmatex/keychange/logic/LongPressTrackerTest.kt
+@@ -97,4 +97,61 @@ class LongPressTrackerTest {
+         clock.advance(10_000)
+         assertTrue(fired.isEmpty())
+     }
++
++    // --- short press switched off ("blockShort") ---
++
++    @Test fun blockedShortPressIsSwallowedCompletelyAndDoesNothing() {
++        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
++        clock.advance(hold - 1)
++        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
++        clock.advance(5000)
++        assertTrue(fired.isEmpty())
++    }
++
++    @Test fun blockedButtonStillLongPresses() {
++        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
++        clock.advance(hold)
++        assertEquals(listOf(Key.VOLUME_DOWN to ActionType.OPEN_APP), fired)
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 1)) // repeats swallowed too
++        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
++    }
++
++    @Test fun blockedShortPressWithNoLongPressActionSwallowsEverythingAndFiresNothing() {
++        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
++        clock.advance(10_000)
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 5))
++        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
++        assertTrue(fired.isEmpty())
++    }
++
++    @Test fun longPressWithNormalShortPressPassesTheFirstDownAndUp() {
++        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
++        clock.advance(hold)
++        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
++    }
++
++    @Test fun blockingOneButtonLeavesTheOtherAlone() {
++        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
++        assertFalse(tracker.onDown(Key.VOLUME_UP, 0))
++        assertFalse(tracker.onUp(Key.VOLUME_UP))
++        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
++    }
++
++    @Test fun masterSwitchOffSwallowsNothingEvenIfBlocked() {
++        config = config.copy(enabled = false, volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
++        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
++        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
++    }
++
++    @Test fun anInFlightPressKeepsTheDecisionMadeAtItsFirstDown() {
++        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
++        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
++        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = false)) // setting changed mid-press
++        assertTrue(tracker.onUp(Key.VOLUME_DOWN)) // its up is still swallowed, so the app never sees a lone up
++        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0)) // the next press follows the new setting
++    }
+ }
+-- 
+2.43.0
+
