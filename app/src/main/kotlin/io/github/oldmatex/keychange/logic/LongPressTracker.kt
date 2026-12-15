@@ -12,24 +12,32 @@ interface Clock {
  * of every press, go through untouched, so apps (KOReader, EinkBro ...) and the volume HUD behave as without Key Change.
  * Only the auto-repeats that follow a fired long press are swallowed, which stops the firmware's own long-press action.
  *
- * A button whose short press is blocked ([KeyConfig.blockShort]) is swallowed completely (down, repeats and up), whatever
- * its long-press action; its long press still works, because the timing does not depend on the key reaching any app.
+ * A button whose short press is anything but [ShortPress.NORMAL] is swallowed completely (down, repeats and up),
+ * whatever its long-press action; its long press still works, because the timing does not depend on the key reaching
+ * any app. If the press ends before turning into a long press, [shortPress] is told (on release) so the service can send
+ * the normal press or a Page key through Shizuku. If Shizuku is not ready the setting counts as NORMAL: the key is left alone.
  *
  * Everything that touches Android (receiving key events, running the action) is done by the service.
  *
  * @param config read afresh on every key-down, so changes in the settings apply at once
  * @param fire called once per press, when the key has been held for the hold time
+ * @param shizukuReady asked on every key-down
+ * @param shortPress called on release for a swallowed press that was a short one, with what it should now do
  */
 class LongPressTracker(
     private val clock: Clock,
     private val config: () -> Config,
     private val fire: (Key, KeyConfig, Config) -> Unit,
+    private val shizukuReady: () -> Boolean = { false },
+    private val shortPress: (Key, ShortPress) -> Unit = { _, _ -> },
 ) {
     private class State {
         var timer: Runnable? = null
         var fired = false
+        /** What a short press of this press does, decided at its first down. */
+        var mode = ShortPress.NORMAL
         /** This press was swallowed from its first down, so its repeats and its up are too. */
-        var swallowed = false
+        val swallowed get() = mode != ShortPress.NORMAL
     }
 
     private val states = Key.values().associateWith { State() }
@@ -43,8 +51,8 @@ class LongPressTracker(
             state.fired = false
             val cfg = config()
             val keyCfg = cfg.forKey(key)
-            state.swallowed = cfg.enabled && keyCfg.blockShort
-            if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: at most the normal function is off
+            state.mode = if (cfg.enabled) keyCfg.short.effective(shizukuReady()) else ShortPress.NORMAL
+            if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: only the short-press setting matters
             val t = Runnable {
                 state.timer = null
                 state.fired = true
@@ -68,13 +76,14 @@ class LongPressTracker(
         val state = states.getValue(key)
         cancel(state)
         val swallow = state.swallowed
+        if (swallow && !state.fired && state.mode != ShortPress.NOTHING) shortPress(key, state.mode)
         state.fired = false
-        state.swallowed = false
+        state.mode = ShortPress.NORMAL
         return swallow
     }
 
     /** Stops everything pending (service switched off or interrupted). */
-    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.swallowed = false }
+    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.mode = ShortPress.NORMAL }
 
     private fun cancel(state: State) {
         state.timer?.let(clock::remove)

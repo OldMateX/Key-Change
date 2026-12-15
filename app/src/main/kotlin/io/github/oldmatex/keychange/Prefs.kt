@@ -7,6 +7,7 @@ import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.Limits
+import io.github.oldmatex.keychange.logic.ShortPress
 
 /** Stores [Config] in SharedPreferences. The service reads it afresh on every key-down, so changes apply at once. */
 class Prefs(context: Context) {
@@ -23,8 +24,14 @@ class Prefs(context: Context) {
     private fun loadKey(key: Key) = KeyConfig(
         action = ActionType.fromName(p.getString("${key.name}_action", null)),
         appPackage = p.getString("${key.name}_app", null),
-        blockShort = p.getBoolean("${key.name}_block_short", false),
+        short = loadShort(key),
     )
+
+    /** Settings saved by the previous version had only an on/off "block short press" switch. */
+    private fun loadShort(key: Key): ShortPress {
+        if (p.contains("${key.name}_short")) return ShortPress.fromName(p.getString("${key.name}_short", null))
+        return if (p.getBoolean("${key.name}_block_short", false)) ShortPress.NOTHING else ShortPress.NORMAL
+    }
 
     fun setEnabled(v: Boolean) = p.edit().putBoolean(ENABLED, v).apply()
     fun setHoldMs(ms: Long) = p.edit().putLong(HOLD_MS, Limits.coerceHold(ms)).apply()
@@ -33,7 +40,8 @@ class Prefs(context: Context) {
     fun setKey(key: Key, cfg: KeyConfig) = p.edit()
         .putString("${key.name}_action", cfg.action.name)
         .putString("${key.name}_app", cfg.appPackage)
-        .putBoolean("${key.name}_block_short", cfg.blockShort)
+        .putString("${key.name}_short", cfg.short.name)
+        .remove("${key.name}_block_short")
         .apply()
 
     private companion object {

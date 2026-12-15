@@ -6,9 +6,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -18,8 +21,9 @@ import io.github.oldmatex.keychange.logic.ActionType
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.Limits
+import io.github.oldmatex.keychange.logic.ShortPress
 
-/** One plain screen: on/off, the two buttons' long-press actions, and the hold time. */
+/** One plain screen: on/off, each button's short- and long-press action, Shizuku status, and the hold time. */
 class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
@@ -35,11 +39,21 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         setContentView(ScrollView(this).apply { addView(column) })
+        ShizukuBridge.start(this)
     }
+
+    private val shizukuChanged: () -> Unit = { runOnUiThread { render() } }
 
     override fun onResume() {
         super.onResume()
+        ShizukuBridge.addListener(shizukuChanged)
         render()
+        maybePrompt()
+    }
+
+    override fun onPause() {
+        ShizukuBridge.removeListener(shizukuChanged)
+        super.onPause()
     }
 
     private fun label(text: String, size: Float = 16f, bold: Boolean = false) = TextView(this).apply {
@@ -68,7 +82,7 @@ class MainActivity : Activity() {
         val cfg = prefs.load()
 
         column.addView(label("Key Change", 28f, true))
-        column.addView(label("Give each volume button a long-press action, and choose whether its normal (short press) function stays on.", 14f))
+        column.addView(label("Give each volume button a short-press and a long-press action.", 14f))
         column.addView(gap())
 
         val on = serviceEnabled()
@@ -88,6 +102,7 @@ class MainActivity : Activity() {
 
         addKeySection(Key.VOLUME_DOWN, "Volume Down", cfg.volumeDown)
         addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
+        addShizukuSection(cfg.usesShizuku)
 
         column.addView(label("Hold time", 18f, true))
         column.addView(label("${cfg.holdMs} ms", 16f))
@@ -107,12 +122,11 @@ class MainActivity : Activity() {
 
     private fun addKeySection(key: Key, title: String, keyCfg: KeyConfig) {
         column.addView(label(title, 18f, true))
-        column.addView(button("Short press: ${if (keyCfg.blockShort) "off (does nothing)" else "normal"}") {
-            prefs.setKey(key, prefs.load().forKey(key).let { it.copy(blockShort = !it.blockShort) })
-            render()
-        })
-        if (keyCfg.blockShort) {
-            column.addView(label("The button's normal function is off in every app: no volume change, no paging.", 13f))
+        column.addView(button("Short press: ${keyCfg.short.label}") { chooseShort(key) })
+        if (keyCfg.short.needsShizuku && !ShizukuBridge.isReady()) {
+            column.addView(label("Shizuku is not ready, so this button works normally for now.", 13f, true))
+        } else if (keyCfg.short != ShortPress.NORMAL) {
+            column.addView(label("The button's normal function is replaced in every app.", 13f))
         }
         column.addView(button("Long press: ${keyCfg.action.label}") { chooseAction(key) })
         if (keyCfg.action == ActionType.OPEN_APP) {
@@ -143,5 +157,89 @@ class MainActivity : Activity() {
                 render()
             }
             .show()
+    }
+
+    /** Short press options; the ones that need Shizuku are greyed out (and cannot be picked) until it is ready. */
+    private fun chooseShort(key: Key) {
+        val modes = ShortPress.values()
+        val ready = ShizukuBridge.isReady()
+        val labels = modes.map { if (it.needsShizuku && !ready) "${it.label} - needs Shizuku" else it.label }
+        val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+            override fun areAllItemsEnabled(): Boolean = false
+            override fun isEnabled(position: Int): Boolean = ready || !modes[position].needsShizuku
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent)
+                (v as? TextView)?.setTextColor(if (isEnabled(position)) Color.BLACK else Color.GRAY)
+                return v
+            }
+        }
+        val title = if (ready) "Short press" else "Short press\nGreyed options need Shizuku: ${ShizukuBridge.state(this).text}."
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setAdapter(adapter) { _, i ->
+                prefs.setKey(key, prefs.load().forKey(key).copy(short = modes[i]))
+                render()
+            }
+            .show()
+    }
+
+    private fun addShizukuSection(needed: Boolean) {
+        val state = ShizukuBridge.state(this)
+        column.addView(label("Shizuku", 18f, true))
+        column.addView(label("${state.text}.", bold = needed && state != ShizukuBridge.State.READY))
+        column.addView(label("Shizuku is only needed for Page Up, Page Down and \"Normal, on release\".", 13f))
+        when (state) {
+            ShizukuBridge.State.NOT_INSTALLED -> column.addView(button("Get Shizuku") { getShizuku() })
+            ShizukuBridge.State.NOT_RUNNING -> column.addView(button("Open Shizuku") { openShizuku() })
+            ShizukuBridge.State.NO_PERMISSION -> column.addView(button("Allow Key Change in Shizuku") { ShizukuBridge.requestPermission() })
+            ShizukuBridge.State.CONNECTING, ShizukuBridge.State.READY -> Unit
+        }
+        column.addView(gap())
+    }
+
+    private fun getShizuku() {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))) }
+    }
+
+    private fun openShizuku() {
+        packageManager.getLaunchIntentForPackage(ShizukuBridge.PACKAGE)?.let { runCatching { startActivity(it) } }
+    }
+
+    /**
+     * Reminders when the screen opens, once each per run of the app: turn the accessibility service on, and (only if a
+     * button is set to something that needs it) get Shizuku going. Plain "Not now" always works.
+     */
+    private fun maybePrompt() {
+        if (!serviceEnabled()) {
+            if (shown.add("accessibility")) {
+                AlertDialog.Builder(this)
+                    .setTitle("Turn on Key Change")
+                    .setMessage("Key Change needs its Accessibility service to see the volume buttons. Turn it on in Accessibility settings.")
+                    .setPositiveButton("Accessibility settings") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    .setNegativeButton("Not now", null)
+                    .show()
+            }
+            return
+        }
+        if (!prefs.load().usesShizuku) return
+        val state = ShizukuBridge.state(this)
+        if (state == ShizukuBridge.State.READY || state == ShizukuBridge.State.CONNECTING) return
+        if (!shown.add("shizuku-${state.name}")) return
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Shizuku needed")
+            .setMessage("${state.text}. Page Up, Page Down and \"Normal, on release\" only work while it is running, so those buttons work normally until then.")
+            .setNegativeButton("Not now", null)
+        when (state) {
+            ShizukuBridge.State.NOT_INSTALLED -> builder.setPositiveButton("Get Shizuku") { _, _ -> getShizuku() }
+            ShizukuBridge.State.NOT_RUNNING -> builder.setPositiveButton("Open Shizuku") { _, _ -> openShizuku() }
+            ShizukuBridge.State.NO_PERMISSION -> builder.setPositiveButton("Allow") { _, _ -> ShizukuBridge.requestPermission() }
+            else -> Unit
+        }
+        builder.show()
+    }
+
+    private companion object {
+        /** Which reminders have been shown since the app process started. */
+        val shown = mutableSetOf<String>()
     }
 }

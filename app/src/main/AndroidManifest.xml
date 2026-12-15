@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- To tell whether Shizuku is installed. -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
     <!-- To list installed apps for "Open app" without the broad all-packages permission. -->
     <queries>
         <intent>
@@ -30,6 +35,15 @@
         <activity
             android:name=".AdvancedActivity"
             android:exported="false" />
+
+        <!-- Lets Shizuku hand this app its connection. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <service
             android:name=".KeyChangeService"

@@ -12,7 +12,11 @@ class LongPressTrackerTest {
         volumeUp = KeyConfig(ActionType.RECENTS),
     )
     private val fired = mutableListOf<Pair<Key, ActionType>>()
-    private val tracker = LongPressTracker(clock, { config }, { k, kc, _ -> fired += k to kc.action })
+    private var ready = true
+    private val shorts = mutableListOf<Pair<Key, ShortPress>>()
+    private val tracker = LongPressTracker(
+        clock, { config }, { k, kc, _ -> fired += k to kc.action }, { ready }, { k, m -> shorts += k to m },
+    )
     private val hold get() = config.holdMs
 
     @Test fun shortPressDoesNothingAndIsNeverSwallowed() {
@@ -98,10 +102,10 @@ class LongPressTrackerTest {
         assertTrue(fired.isEmpty())
     }
 
-    // --- short press switched off ("blockShort") ---
+    // --- short press switched off (ShortPress.NOTHING) ---
 
     @Test fun blockedShortPressIsSwallowedCompletelyAndDoesNothing() {
-        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
+        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", short = ShortPress.NOTHING))
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
         clock.advance(hold - 1)
         assertTrue(tracker.onUp(Key.VOLUME_DOWN))
@@ -110,7 +114,7 @@ class LongPressTrackerTest {
     }
 
     @Test fun blockedButtonStillLongPresses() {
-        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", blockShort = true))
+        config = config.copy(volumeDown = KeyConfig(ActionType.OPEN_APP, "a.b.c", short = ShortPress.NOTHING))
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
         clock.advance(hold)
         assertEquals(listOf(Key.VOLUME_DOWN to ActionType.OPEN_APP), fired)
@@ -119,7 +123,7 @@ class LongPressTrackerTest {
     }
 
     @Test fun blockedShortPressWithNoLongPressActionSwallowsEverythingAndFiresNothing() {
-        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, short = ShortPress.NOTHING))
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
         clock.advance(10_000)
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 5))
@@ -134,7 +138,7 @@ class LongPressTrackerTest {
     }
 
     @Test fun blockingOneButtonLeavesTheOtherAlone() {
-        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, short = ShortPress.NOTHING))
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
         assertFalse(tracker.onDown(Key.VOLUME_UP, 0))
         assertFalse(tracker.onUp(Key.VOLUME_UP))
@@ -142,16 +146,105 @@ class LongPressTrackerTest {
     }
 
     @Test fun masterSwitchOffSwallowsNothingEvenIfBlocked() {
-        config = config.copy(enabled = false, volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        config = config.copy(enabled = false, volumeDown = KeyConfig(ActionType.NONE, short = ShortPress.NOTHING))
         assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
         assertFalse(tracker.onUp(Key.VOLUME_DOWN))
     }
 
     @Test fun anInFlightPressKeepsTheDecisionMadeAtItsFirstDown() {
-        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = true))
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, short = ShortPress.NOTHING))
         assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
-        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, blockShort = false)) // setting changed mid-press
+        config = config.copy(volumeDown = KeyConfig(ActionType.NONE, short = ShortPress.NORMAL)) // setting changed mid-press
         assertTrue(tracker.onUp(Key.VOLUME_DOWN)) // its up is still swallowed, so the app never sees a lone up
         assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0)) // the next press follows the new setting
+    }
+
+    // --- Shizuku short-press modes ---
+
+    private fun setDown(short: ShortPress, action: ActionType = ActionType.OPEN_APP) {
+        config = config.copy(volumeDown = KeyConfig(action, "a.b.c", short))
+    }
+
+    @Test fun nothingModeNeverReportsAShortPress() {
+        setDown(ShortPress.NOTHING)
+        tracker.onDown(Key.VOLUME_DOWN, 0); clock.advance(100); tracker.onUp(Key.VOLUME_DOWN)
+        assertTrue(shorts.isEmpty())
+    }
+
+    @Test fun pageDownIsSwallowedAndSentOnReleaseOfAShortPress() {
+        setDown(ShortPress.PAGE_DOWN)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertTrue(shorts.isEmpty()) // nothing yet: it waits for the release
+        clock.advance(100)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.PAGE_DOWN), shorts)
+        assertTrue(fired.isEmpty())
+    }
+
+    @Test fun aLongPressIsNeverAlsoAShortPress() {
+        setDown(ShortPress.NORMAL_ON_RELEASE)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold)
+        assertEquals(1, fired.size)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 1))
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertTrue(shorts.isEmpty()) // no replayed volume press
+    }
+
+    @Test fun normalOnReleaseReplaysTheShortPressOnRelease() {
+        setDown(ShortPress.NORMAL_ON_RELEASE)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold - 1)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.NORMAL_ON_RELEASE), shorts)
+    }
+
+    @Test fun withoutALongPressActionAnyHoldCountsAsAShortPress() {
+        setDown(ShortPress.PAGE_UP, ActionType.NONE)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(10_000)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.PAGE_UP), shorts)
+    }
+
+    @Test fun shizukuModesFallBackToLeavingTheKeyAloneWhenShizukuIsNotReady() {
+        ready = false
+        for (m in listOf(ShortPress.PAGE_DOWN, ShortPress.PAGE_UP, ShortPress.NORMAL_ON_RELEASE)) {
+            setDown(m)
+            assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+            assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+        }
+        assertTrue(shorts.isEmpty())
+    }
+
+    @Test fun nothingModeDoesNotNeedShizuku() {
+        ready = false
+        setDown(ShortPress.NOTHING)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun shizukuLostMidPressStillSwallowsTheUp() {
+        setDown(ShortPress.PAGE_DOWN)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        ready = false
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN)) // no lone up reaches the app
+    }
+
+    @Test fun shortPressSettingsAreIndependentPerKey() {
+        setDown(ShortPress.PAGE_DOWN)
+        config = config.copy(volumeUp = KeyConfig(ActionType.NONE, null, ShortPress.PAGE_UP))
+        tracker.onDown(Key.VOLUME_UP, 0); tracker.onUp(Key.VOLUME_UP)
+        tracker.onDown(Key.VOLUME_DOWN, 0); tracker.onUp(Key.VOLUME_DOWN)
+        assertEquals(listOf(Key.VOLUME_UP to ShortPress.PAGE_UP, Key.VOLUME_DOWN to ShortPress.PAGE_DOWN), shorts)
+    }
+
+    @Test fun masterSwitchOffReportsNoShortPresses() {
+        config = config.copy(enabled = false)
+        setDown(ShortPress.PAGE_DOWN)
+        config = config.copy(enabled = false)
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+        assertTrue(shorts.isEmpty())
     }
 }

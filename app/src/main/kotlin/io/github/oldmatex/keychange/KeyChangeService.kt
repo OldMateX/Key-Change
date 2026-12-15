@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
@@ -15,6 +16,7 @@ import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.LongPressTracker
+import io.github.oldmatex.keychange.logic.ShortPress
 
 /**
  * Receives the volume key events (accessibility key filter) and hands them to [LongPressTracker], which only times
@@ -29,7 +31,25 @@ class KeyChangeService : AccessibilityService() {
         override fun remove(r: Runnable) { handler.removeCallbacks(r) }
     }
     private val prefs by lazy { Prefs(this) }
-    private val tracker by lazy { LongPressTracker(clock, { prefs.load() }, ::runAction) }
+    private val tracker by lazy {
+        LongPressTracker(clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress)
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        ShizukuBridge.start(this)
+        // Shizuku needs a moment to connect; if a button needs it and it is still not ready, say so once.
+        handler.postDelayed({
+            if (prefs.load().usesShizuku) {
+                val state = ShizukuBridge.state(this)
+                if (state != ShizukuBridge.State.READY) {
+                    runCatching {
+                        Toast.makeText(this, "Key Change: ${state.text}. Buttons that need it work normally until it is ready.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }, 3000)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         // Nothing to do: this service exists for its key filter only.
@@ -45,6 +65,8 @@ class KeyChangeService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        // Keys Key Change itself (or another app) injected have the virtual keyboard as their device: never handle those.
+        if (event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD) return false
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> Key.VOLUME_DOWN
             KeyEvent.KEYCODE_VOLUME_UP -> Key.VOLUME_UP
@@ -55,6 +77,18 @@ class KeyChangeService : AccessibilityService() {
             KeyEvent.ACTION_UP -> tracker.onUp(key)
             else -> false
         }
+    }
+
+    /** A swallowed short press ended before it became a long press: send what the setting says, through Shizuku. */
+    private fun runShortPress(key: Key, mode: ShortPress) {
+        val code = when (mode) {
+            ShortPress.NORMAL_ON_RELEASE ->
+                if (key == Key.VOLUME_DOWN) KeyEvent.KEYCODE_VOLUME_DOWN else KeyEvent.KEYCODE_VOLUME_UP
+            ShortPress.PAGE_UP -> KeyEvent.KEYCODE_PAGE_UP
+            ShortPress.PAGE_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
+            ShortPress.NORMAL, ShortPress.NOTHING -> return
+        }
+        ShizukuBridge.pressKey(code)
     }
 
     private fun runAction(key: Key, keyCfg: KeyConfig, cfg: Config) {

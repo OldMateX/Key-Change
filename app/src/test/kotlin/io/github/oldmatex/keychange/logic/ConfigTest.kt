@@ -24,4 +24,19 @@ class ConfigTest {
         assertEquals(Limits.HOLD_MAX, Limits.coerceHold(99_999))
         assertEquals(700L, Limits.coerceHold(700))
     }
+
+    @Test fun shortPressNamesAndFallbacks() {
+        assertEquals(ShortPress.NORMAL, ShortPress.fromName(null))
+        assertEquals(ShortPress.NORMAL, ShortPress.fromName("GONE"))
+        assertEquals(ShortPress.PAGE_DOWN, ShortPress.fromName("PAGE_DOWN"))
+        assertEquals(ShortPress.NORMAL, ShortPress.PAGE_DOWN.effective(false))
+        assertEquals(ShortPress.PAGE_DOWN, ShortPress.PAGE_DOWN.effective(true))
+        assertEquals(ShortPress.NOTHING, ShortPress.NOTHING.effective(false))
+    }
+
+    @Test fun usesShizukuOnlyWhenAButtonNeedsIt() {
+        assertFalse(Config().usesShizuku)
+        assertFalse(Config(volumeDown = KeyConfig(short = ShortPress.NOTHING)).usesShizuku)
+        assertTrue(Config(volumeUp = KeyConfig(short = ShortPress.PAGE_UP)).usesShizuku)
+    }
 }

@@ -10,14 +10,19 @@ Long-press the volume buttons to open an app, go Home, open Recent apps or take 
 3. For Volume Down and Volume Up choose an action: Nothing, Open app, Home, Recent apps or Screenshot. Open app lists launcher apps first, then everything else alphabetically.
 4. If your device has its own long-press setting for the volume buttons, set that to None.
 
-Each button also has a "Short press" switch: set it to off and the button's normal function (volume, paging) does nothing in every app, while its long press keeps working (or the other way round: long press off, short press normal). Both can be set independently.
+Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps or Screenshot. **Short press:** Normal, Does nothing, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". The Shizuku options are greyed out until Shizuku is ready; until then the button simply works normally.
+
+"Normal, on release" holds the button's normal press back and sends it when you let go, so a long press never also counts as a short one. Page Up/Down are sent the same way (on release). All of these swallow the physical key, so there is no volume change or double press.
 
 *Advanced > Troubleshooting* can show a short message each time a long press fires, to check the device passes the key to Key Change at all.
 
 ## Build
 `.\gradlew.bat assembleRelease` (needs the Android SDK; the same setup as Tale Tally). The key-timing logic is plain Kotlin in `logic/` with unit tests (`.\gradlew.bat test`).
 
+## Shizuku
+Install Shizuku and start it (on Android 11 without root, with wireless debugging; it must be started again after each reboot). Key Change asks Shizuku for permission (an "Allow" button on its screen) and starts a small helper that sends the key presses. Without Shizuku nothing breaks.
+
 ## Planned
-Page Up/Down on a short press via Shizuku (fired on release), a per-app "leave alone" list, more actions.
+A per-app "leave alone" list, more actions.
 
 GNU General Public License v3.0, see LICENSE.

@@ -17,15 +17,34 @@ enum class ActionType(val label: String) {
     }
 }
 
+/** What a short press does. The ones that need Shizuku fall back to [NORMAL] while it is not ready. */
+enum class ShortPress(val label: String, val needsShizuku: Boolean) {
+    /** The button works as it always does (immediately, so a long press also gives one normal press). */
+    NORMAL("Normal", false),
+    /** The button's normal function is off: the key is swallowed and nothing happens. */
+    NOTHING("Does nothing", false),
+    /** The key is held back and the normal press is sent when you let go, unless it turned into a long press. */
+    NORMAL_ON_RELEASE("Normal, on release (a long press never also acts as a short one)", true),
+    PAGE_UP("Page Up", true),
+    PAGE_DOWN("Page Down", true);
+
+    /** What really happens: an option that needs Shizuku is [NORMAL] (the key is left alone) when Shizuku is not ready. */
+    fun effective(shizukuReady: Boolean): ShortPress = if (needsShizuku && !shizukuReady) NORMAL else this
+
+    companion object {
+        /** Unknown or missing names (old settings, hand edits) mean [NORMAL]. */
+        fun fromName(name: String?): ShortPress = values().firstOrNull { it.name == name } ?: NORMAL
+    }
+}
+
 /**
- * One button's settings. [action] is the long-press action ([appPackage] is only used by [ActionType.OPEN_APP]).
- * [blockShort] switches the button's normal function off (a short press does nothing, the key never reaches any app);
- * it is independent of the long-press action, in both directions.
+ * One button's settings. [action] is the long-press action ([appPackage] is only used by [ActionType.OPEN_APP]);
+ * [short] is what a short press does. The two are independent.
  */
 data class KeyConfig(
     val action: ActionType = ActionType.NONE,
     val appPackage: String? = null,
-    val blockShort: Boolean = false,
+    val short: ShortPress = ShortPress.NORMAL,
 ) {
     /** Whether the long press does anything. Open app with no app chosen does nothing. */
     val active: Boolean
@@ -41,6 +60,10 @@ data class Config(
     val volumeUp: KeyConfig = KeyConfig(),
 ) {
     fun forKey(key: Key): KeyConfig = if (key == Key.VOLUME_DOWN) volumeDown else volumeUp
+
+    /** True if any button's setting needs Shizuku (used for the greyed options, the status line and the reminders). */
+    val usesShizuku: Boolean
+        get() = volumeDown.short.needsShizuku || volumeUp.short.needsShizuku
 }
 
 object Limits {
