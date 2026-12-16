@@ -39,6 +39,22 @@ object RefreshFinder {
     /** Key Change's own names (it would otherwise find itself logging). */
     private const val OWN_PREFIX = "io.github.oldmatex.keychange"
 
+    /**
+     * The lines that are in [after] but were not in [before] (counting repeats: a line that appears twice more
+     * counts twice). Used on the system's broadcast history, so only broadcasts sent between the two snapshots remain
+     * (the history also holds old ones).
+     */
+    fun addedLines(before: String, after: String): String {
+        val seen = HashMap<String, Int>()
+        for (line in before.lineSequence()) seen[line] = (seen[line] ?: 0) + 1
+        val added = StringBuilder()
+        for (line in after.lineSequence()) {
+            val n = seen[line] ?: 0
+            if (n > 0) seen[line] = n - 1 else if (line.isNotBlank()) added.append(line).append('\n')
+        }
+        return added.toString()
+    }
+
     /** @return at most [limit] candidates, most likely first. */
     fun candidates(log: String, limit: Int = 8): List<RefreshCandidate> {
         val counts = LinkedHashMap<String, Int>()

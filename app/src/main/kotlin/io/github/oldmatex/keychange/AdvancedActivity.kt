@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import io.github.oldmatex.keychange.logic.DEFAULT_REFRESH_ACTION
+import io.github.oldmatex.keychange.logic.ONYX_REFRESH_ACTION
 import io.github.oldmatex.keychange.logic.RefreshCandidate
 import io.github.oldmatex.keychange.logic.RefreshFinder
 
@@ -139,8 +140,12 @@ class AdvancedActivity : Activity() {
         column.addView(outlined("Test refresh now") { testRefresh(prefs.load().refreshAction) })
         column.addView(outlined("Learn refresh (needs Shizuku)") { learnRefresh() })
         column.addView(outlined("Type the broadcast in by hand") { editRefresh() })
-        column.addView(outlined("Reset to the Hanvon default") {
+        column.addView(outlined("Use the Hanvon one (the default)") {
             prefs.setRefreshAction(DEFAULT_REFRESH_ACTION)
+            refreshValue.text = refreshSummary()
+        })
+        column.addView(outlined("Use the Onyx Boox one") {
+            prefs.setRefreshAction(ONYX_REFRESH_ACTION)
             refreshValue.text = refreshSummary()
         })
     }
@@ -202,14 +207,18 @@ class AdvancedActivity : Activity() {
             .setCancelable(false)
             .show()
         Thread {
+            // Some devices (Onyx Boox) never log their refresh broadcast but do appear in the system's broadcast history,
+            // so look at the history before and after as well as at the log.
+            val historyBefore = ShizukuBridge.broadcastHistory().orEmpty()
             val log = ShizukuBridge.captureLog(LEARN_SECONDS)
+            val historyAfter = ShizukuBridge.broadcastHistory().orEmpty()
             runOnUiThread {
                 waiting.dismiss()
                 if (isFinishing) return@runOnUiThread
                 if (log == null) {
                     Toast.makeText(this, "Could not read the log through Shizuku.", Toast.LENGTH_LONG).show()
                 } else {
-                    showCandidates(RefreshFinder.candidates(log))
+                    showCandidates(RefreshFinder.candidates(log + "\n" + RefreshFinder.addedLines(historyBefore, historyAfter)))
                 }
             }
         }.start()
@@ -220,7 +229,7 @@ class AdvancedActivity : Activity() {
         if (found.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("Nothing found")
-                .setMessage("No refresh-looking broadcast appeared. Try again (trigger the device's refresh just after tapping Start), or type the broadcast in by hand.")
+                .setMessage("No refresh-looking broadcast appeared. Try again (trigger the device's refresh just after tapping Start). If it still finds nothing, this device may not refresh with a broadcast; you can also type one in by hand.")
                 .setPositiveButton("OK", null)
                 .show()
             return

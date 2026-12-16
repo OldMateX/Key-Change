@@ -73,6 +73,25 @@ class InjectService : IInjectService.Stub() {
         return synchronized(out) { out.toString() }
     }
 
+    /**
+     * Runs "dumpsys activity broadcasts" (the system's list of recently sent broadcasts) and keeps only the lines that
+     * mention refresh or e-ink words. Empty if the command could not run.
+     */
+    override fun broadcastHistory(): String {
+        val out = StringBuilder()
+        try {
+            val process = ProcessBuilder("dumpsys", "activity", "broadcasts").redirectErrorStream(true).start()
+            process.inputStream.bufferedReader().forEachLine { line ->
+                val lower = line.lowercase()
+                if (out.length < MAX_LOG_CHARS && LOG_WORDS.any { lower.contains(it) }) out.append(line).append('\n')
+            }
+            process.waitFor()
+        } catch (e: Exception) {
+            // Leave whatever was read.
+        }
+        return out.toString()
+    }
+
     /** Builds and sends one key event; false if the system refuses it. */
     private fun inject(action: Int, keyCode: Int, downTime: Long): Boolean {
         // deviceId -1 (virtual keyboard) marks the event as not coming from the physical button, so Key Change's own

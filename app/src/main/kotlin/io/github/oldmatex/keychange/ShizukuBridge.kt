@@ -142,6 +142,16 @@ object ShizukuBridge {
         null
     }
 
+    /**
+     * The system's recent broadcast history, reduced to refresh-related lines (null if Shizuku is not ready or the call
+     * failed). Taken before and after "Learn refresh" records, so only broadcasts sent in between count.
+     */
+    fun broadcastHistory(): String? = try {
+        service?.broadcastHistory()
+    } catch (e: Exception) {
+        null
+    }
+
     /** Sends one press of [keyCode] to the system. False if Shizuku is not ready or the system refused it. */
     fun pressKey(keyCode: Int): Boolean = try {
         service?.pressKey(keyCode) ?: false

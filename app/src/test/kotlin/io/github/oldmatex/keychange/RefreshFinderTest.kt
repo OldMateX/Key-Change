@@ -31,6 +31,39 @@ class RefreshFinderTest {
         assertTrue(names.none { it.startsWith("some.unrelated") })
     }
 
+    private val historyBefore = """
+        BroadcastRecord{1a u0 onyx.android.intent.action.REFRESH_SCREEN} to user 0
+        Intent { act=onyx.android.intent.action.REFRESH_SCREEN flg=0x10 }
+    """.trimIndent()
+
+    private val historyAfter = """
+        BroadcastRecord{1a u0 onyx.android.intent.action.REFRESH_SCREEN} to user 0
+        Intent { act=onyx.android.intent.action.REFRESH_SCREEN flg=0x10 }
+        BroadcastRecord{2b u0 onyx.android.intent.action.REFRESH_SCREEN} to user 0
+        Intent { act=onyx.android.intent.action.REFRESH_SCREEN flg=0x10 }
+    """.trimIndent()
+
+    @Test fun addedLinesKeepsOnlyNewBroadcasts() {
+        val added = RefreshFinder.addedLines(historyBefore, historyAfter).lines().filter { it.isNotBlank() }
+        assertEquals(2, added.size)
+        assertTrue(added.any { it.contains("{2b ") })
+    }
+
+    @Test fun addedLinesCountsRepeatedLines() {
+        // Same text twice more than before: both copies are new.
+        val added = RefreshFinder.addedLines("x", "x\nIntent { act=a.refresh.b }\nIntent { act=a.refresh.b }")
+        assertEquals(2, added.lines().count { it.contains("a.refresh.b") })
+    }
+
+    @Test fun findsOnyxActionInBroadcastHistory() {
+        val found = RefreshFinder.candidates(RefreshFinder.addedLines(historyBefore, historyAfter))
+        assertEquals("onyx.android.intent.action.REFRESH_SCREEN", found.first().action)
+    }
+
+    @Test fun nothingNewInHistoryGivesNothing() {
+        assertTrue(RefreshFinder.candidates(RefreshFinder.addedLines(historyAfter, historyAfter)).isEmpty())
+    }
+
     @Test fun emptyLogGivesNothing() {
         assertTrue(RefreshFinder.candidates("").isEmpty())
     }

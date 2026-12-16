@@ -61,6 +61,9 @@ data class KeyConfig(
 /** The refresh broadcast the Hanvon Clear7's quick-settings Refresh tile sends (the starting value of the refresh setting). */
 const val DEFAULT_REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
 
+/** The refresh broadcast Onyx Boox devices use (found on a Boox with "dumpsys activity broadcasts"; sending it with adb refreshed the screen). */
+const val ONYX_REFRESH_ACTION = "onyx.android.intent.action.REFRESH_SCREEN"
+
 /** All settings, as the service reads them on every key press. */
 data class Config(
     val enabled: Boolean = true,
