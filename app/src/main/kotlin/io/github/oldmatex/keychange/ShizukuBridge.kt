@@ -16,9 +16,12 @@ import rikka.shizuku.Shizuku
  */
 object ShizukuBridge {
 
+    /** Shizuku's package name (used to detect it and to open it). */
     const val PACKAGE = "moe.shizuku.privileged.api"
+    /** Identifies our permission request when Shizuku answers. */
     private const val REQUEST_CODE = 1
 
+    /** How far along Shizuku is, in the order a user has to fix it. [text] is shown on screen and in the notification. */
     enum class State(val text: String) {
         NOT_INSTALLED("Shizuku is not installed"),
         NOT_RUNNING("Shizuku is installed but not running"),
@@ -27,11 +30,19 @@ object ShizukuBridge {
         READY("Shizuku is ready"),
     }
 
+    /** The connection to the key-injecting helper; null until it is bound. Read from the key-event path, hence @Volatile. */
     @Volatile private var service: IInjectService? = null
+
+    /** [start] has already run. */
     private var started = false
+
+    /** A bind request is in flight (stops duplicate requests). */
     private var binding = false
+
+    /** Who wants to hear when the state changes (the screen, the service). */
     private var listeners = mutableListOf<() -> Unit>()
 
+    /** Hears when the helper process connects or goes away. */
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = IInjectService.Stub.asInterface(binder)
@@ -46,6 +57,7 @@ object ShizukuBridge {
         }
     }
 
+    /** How Shizuku should start the helper: our [InjectService] class, in its own process, not kept alive when we stop. */
     private val args by lazy(LazyThreadSafetyMode.NONE) {
         // Context is only needed for the package name; the application context is passed in by start().
         Shizuku.UserServiceArgs(ComponentName(appPackage, InjectService::class.java.name))
@@ -53,6 +65,7 @@ object ShizukuBridge {
             .processNameSuffix("inject")
             .version(1)
     }
+    /** Our own package name, remembered by [start]. */
     private lateinit var appPackage: String
 
     /** Safe to call as often as you like (from the service and from the screen). */
@@ -78,6 +91,7 @@ object ShizukuBridge {
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
     private fun notifyChanged() = listeners.toList().forEach { it() }
 
+    /** Starts the helper if Shizuku is running and we are allowed; does nothing otherwise (called again when that changes). */
     @Synchronized
     private fun tryBind() {
         if (service != null || binding) return
@@ -91,6 +105,7 @@ object ShizukuBridge {
         }
     }
 
+    /** Works out the current [State]. May also start connecting, so the next call can say READY. */
     fun state(context: Context): State {
         if (service?.asBinder()?.pingBinder() == true) return State.READY
         if (!Shizuku.pingBinder()) {

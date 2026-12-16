@@ -15,9 +15,13 @@ import android.net.Uri
  * removed automatically as soon as Shizuku connects.
  */
 object ShizukuReminder {
+    /** The channel's id; also used to open its settings page. */
     const val CHANNEL_ID = "shizuku_reminder"
+
+    /** Fixed id, so showing it again replaces the old one instead of piling up. */
     private const val NOTIFICATION_ID = 1
 
+    /** Creates the channel if it is missing (safe to call any number of times; Android keeps the user's changes to it). */
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -58,6 +62,7 @@ object ShizukuReminder {
         context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
     }
 
+    /** Removes the notification, if showing. */
     fun cancel(context: Context) {
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }

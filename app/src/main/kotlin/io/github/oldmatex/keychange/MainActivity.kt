@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -27,11 +28,16 @@ import io.github.oldmatex.keychange.logic.ShortPress
 /** One plain screen: on/off, each button's short- and long-press action, Shizuku status, and the hold time. */
 class MainActivity : Activity() {
 
+    /** The saved settings (read afresh whenever the screen is drawn). */
     private lateinit var prefs: Prefs
+
+    /** The vertical list every control is added to; [render] empties and refills it. */
     private lateinit var column: LinearLayout
 
+    /** Converts density-independent pixels to real pixels. */
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /** Builds the empty scrolling column, starts the Shizuku connection and sets up notifications. The content itself is drawn by [render]. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -42,6 +48,7 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(column) })
         ShizukuBridge.start(this)
         ShizukuReminder.ensureChannel(this)
+        // Android 13 and later need the user's permission before any notification can be shown (older versions don't ask).
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -49,8 +56,10 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Shizuku's state changed (it started, stopped, was allowed ...): redraw so the status line and buttons are right. */
     private val shizukuChanged: () -> Unit = { runOnUiThread { render() } }
 
+    /** Redraws (the user may have changed settings elsewhere), listens for Shizuku changes and shows any needed reminder. */
     override fun onResume() {
         super.onResume()
         ShizukuBridge.addListener(shizukuChanged)
@@ -58,11 +67,13 @@ class MainActivity : Activity() {
         maybePrompt()
     }
 
+    /** Stops listening for Shizuku changes while the screen is not showing. */
     override fun onPause() {
         ShizukuBridge.removeListener(shizukuChanged)
         super.onPause()
     }
 
+    /** A black text line; [size] is in sp and [bold] makes it a heading or a warning. */
     private fun label(text: String, size: Float = 16f, bold: Boolean = false) = TextView(this).apply {
         this.text = text
         textSize = size
@@ -70,20 +81,24 @@ class MainActivity : Activity() {
         setTextColor(Color.BLACK)
     }
 
-    private fun button(text: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        setAllCaps(false)
-        setOnClickListener { onClick() }
-    }
+    /** A black-outlined white button (see [UiStyle]). */
+    private fun button(text: String, onClick: () -> Unit): Button =
+        UiStyle.outline(this, Button(this)).apply {
+            this.text = text
+            setOnClickListener { onClick() }
+        }
 
+    /** An empty space [h] dp tall between sections. */
     private fun gap(h: Int = 12) = View(this).apply { minimumHeight = dp(h) }
 
+    /** Whether the user has switched Key Change's accessibility service on (read from the system's list of enabled services). */
     private fun serviceEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val me = ComponentName(this, KeyChangeService::class.java)
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
+    /** Draws the whole screen from the current settings. Called after every change, so the screen never goes stale. */
     private fun render() {
         column.removeAllViews()
         val cfg = prefs.load()
@@ -115,8 +130,10 @@ class MainActivity : Activity() {
         column.addView(label("Hold time", 18f, true))
         column.addView(label("${cfg.holdMs} ms", 16f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("Shorter") { prefs.setHoldMs(prefs.load().holdMs - Limits.HOLD_STEP); render() })
-        row.addView(button("Longer") { prefs.setHoldMs(prefs.load().holdMs + Limits.HOLD_STEP); render() })
+        // Side by side, sharing the width equally (the default button layout is full width).
+        val half = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, dp(4), dp(8), dp(4)) }
+        row.addView(button("Shorter") { prefs.setHoldMs(prefs.load().holdMs - Limits.HOLD_STEP); render() }.apply { layoutParams = half })
+        row.addView(button("Longer") { prefs.setHoldMs(prefs.load().holdMs + Limits.HOLD_STEP); render() }.apply { layoutParams = half })
         column.addView(row)
         column.addView(gap())
 
@@ -128,6 +145,7 @@ class MainActivity : Activity() {
         column.addView(button("Advanced") { startActivity(Intent(this, AdvancedActivity::class.java)) })
     }
 
+    /** One button's block: title, short-press and long-press choosers, the app chooser if needed, and any warnings. */
     private fun addKeySection(key: Key, title: String, keyCfg: KeyConfig) {
         column.addView(label(title, 18f, true))
         column.addView(button("Short press: ${keyCfg.short.label}") { chooseShort(key) })
@@ -146,10 +164,12 @@ class MainActivity : Activity() {
     /** The settings for a button, or (key = null) for "both buttons together". */
     private fun cfgOf(key: Key?): KeyConfig = if (key == null) prefs.load().chord else prefs.load().forKey(key)
 
+    /** Saves the settings for a button, or (key = null) for "both buttons together". */
     private fun saveCfg(key: Key?, cfg: KeyConfig) {
         if (key == null) prefs.setChord(cfg) else prefs.setKey(key, cfg)
     }
 
+    /** Lists the long-press actions (or the both-buttons action when key is null) in a dialog; choosing "Open app" goes on to pick the app. */
     private fun chooseAction(key: Key?) {
         val actions = ActionType.values()
         AlertDialog.Builder(this)
@@ -163,6 +183,7 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Lists installed apps (launchers first, see [AppSort][io.github.oldmatex.keychange.logic.AppSort]) and saves the chosen one. */
     private fun chooseApp(key: Key?) {
         val apps = AppLister.list(this)
         AlertDialog.Builder(this)
@@ -193,7 +214,10 @@ class MainActivity : Activity() {
         column.addView(gap())
     }
 
-    /** Short press options; the ones that need Shizuku are greyed out (and cannot be picked) until it is ready. */
+    /**
+     * Short press options. The ones that need Shizuku are crossed out, say so, and cannot be picked until it is ready
+     * (the screen is strictly black and white, so grey is not used to mean "unavailable").
+     */
     private fun chooseShort(key: Key) {
         val modes = ShortPress.values()
         val ready = ShizukuBridge.isReady()
@@ -203,11 +227,15 @@ class MainActivity : Activity() {
             override fun isEnabled(position: Int): Boolean = ready || !modes[position].needsShizuku
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent)
-                (v as? TextView)?.setTextColor(if (isEnabled(position)) Color.BLACK else Color.GRAY)
+                (v as? TextView)?.apply {
+                    setTextColor(Color.BLACK)
+                    // Crossed out = not available yet.
+                    paintFlags = if (isEnabled(position)) paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv() else paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                }
                 return v
             }
         }
-        val title = if (ready) "Short press" else "Short press\nGreyed options need Shizuku: ${ShizukuBridge.state(this).text}."
+        val title = if (ready) "Short press" else "Short press\nCrossed-out options need Shizuku: ${ShizukuBridge.state(this).text}."
         AlertDialog.Builder(this)
             .setTitle(title)
             .setAdapter(adapter) { _, i ->
@@ -217,6 +245,7 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** The Shizuku block: its state in words plus the one button that moves it to the next step (get, open, allow). */
     private fun addShizukuSection(needed: Boolean) {
         val state = ShizukuBridge.state(this)
         column.addView(label("Shizuku", 18f, true))
@@ -231,10 +260,12 @@ class MainActivity : Activity() {
         column.addView(gap())
     }
 
+    /** Opens Shizuku's download page in the browser. */
     private fun getShizuku() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))) }
     }
 
+    /** Opens the Shizuku app so the user can start it. */
     private fun openShizuku() {
         packageManager.getLaunchIntentForPackage(ShizukuBridge.PACKAGE)?.let { runCatching { startActivity(it) } }
     }

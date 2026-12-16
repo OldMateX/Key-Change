@@ -24,13 +24,19 @@ import io.github.oldmatex.keychange.logic.ShortPress
  */
 class KeyChangeService : AccessibilityService() {
 
+    /** Main-thread handler: key events arrive on the main thread, so timers must run there too. */
     private val handler = Handler(Looper.getMainLooper())
+
+    /** Real-time [Clock] for the tracker (tests use a fake one). */
     private val clock = object : Clock {
         override fun now(): Long = System.currentTimeMillis()
         override fun post(r: Runnable, delayMs: Long) { handler.postDelayed(r, delayMs) }
         override fun remove(r: Runnable) { handler.removeCallbacks(r) }
     }
+    /** Settings, created on first use (a service has no context until it is connected). */
     private val prefs by lazy { Prefs(this) }
+
+    /** The timing logic. Its callbacks are the functions below that touch Android (run an action, send a key). */
     private val tracker by lazy {
         LongPressTracker(
             clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress, ::runChord,
@@ -42,6 +48,7 @@ class KeyChangeService : AccessibilityService() {
         handler.post { if (ShizukuBridge.isReady()) ShizukuReminder.cancel(this) }
     }
 
+    /** The user turned the service on (or the phone started): connect to Shizuku and remind once if it is needed but not ready. */
     override fun onServiceConnected() {
         super.onServiceConnected()
         ShizukuBridge.start(this)
@@ -56,16 +63,22 @@ class KeyChangeService : AccessibilityService() {
         // Nothing to do: this service exists for its key filter only.
     }
 
+    /** Android asks the service to stop what it is doing: forget any press in progress. */
     override fun onInterrupt() {
         tracker.cancelAll()
     }
 
+    /** The service is being switched off: cancel timers and stop listening to Shizuku. */
     override fun onUnbind(intent: Intent?): Boolean {
         tracker.cancelAll()
         ShizukuBridge.removeListener(shizukuChanged)
         return super.onUnbind(intent)
     }
 
+    /**
+     * Every physical key press passes through here before the system sees it. Only the two volume keys matter.
+     * Returns true to swallow the event, false to let it carry on; the decision comes from [LongPressTracker].
+     */
     override fun onKeyEvent(event: KeyEvent): Boolean {
         // Keys Key Change itself (or another app) injected have the virtual keyboard as their device: never handle those.
         if (event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD) return false
@@ -95,6 +108,7 @@ class KeyChangeService : AccessibilityService() {
         ShizukuBridge.pressKey(code)
     }
 
+    /** A button's long press fired: run its action. */
     private fun runAction(key: Key, keyCfg: KeyConfig, cfg: Config) {
         execute(if (key == Key.VOLUME_DOWN) "Volume Down long press" else "Volume Up long press", keyCfg, cfg)
     }
@@ -104,6 +118,7 @@ class KeyChangeService : AccessibilityService() {
         execute("Both volume buttons", keyCfg, cfg)
     }
 
+    /** Does what [keyCfg] says (open an app, go Home, ...). [name] only labels the optional debug message. */
     private fun execute(name: String, keyCfg: KeyConfig, cfg: Config) {
         if (cfg.showMessage) {
             val what = if (keyCfg.action == ActionType.OPEN_APP) keyCfg.appPackage.orEmpty() else keyCfg.action.label
@@ -131,6 +146,7 @@ class KeyChangeService : AccessibilityService() {
     }
 
     private companion object {
+        /** Broadcast action the Hanvon quick-settings Refresh tile sends. */
         const val REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
     }
 

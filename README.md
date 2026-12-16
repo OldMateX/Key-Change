@@ -10,7 +10,7 @@ Long-press the volume buttons to open an app, go Home, open Recent apps or take 
 3. For Volume Down and Volume Up choose an action: Nothing, Open app, Home, Recent apps or Screenshot. Open app lists launcher apps first, then everything else alphabetically.
 4. If your device has its own long-press setting for the volume buttons, set that to None.
 
-Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen or Back. **Short press:** Normal, Does nothing, Refresh screen, Back, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". "Refresh screen" is a full e-ink refresh (it sends the broadcast the Hanvon Clear7's quick-settings Refresh tile sends; it does nothing on other devices and needs no Shizuku). The Shizuku options are greyed out until Shizuku is ready; until then the button simply works normally.
+Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen or Back. **Short press:** Normal, Does nothing, Refresh screen, Back, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". "Refresh screen" is a full e-ink refresh (it sends the broadcast the Hanvon Clear7's quick-settings Refresh tile sends; it does nothing on other devices and needs no Shizuku). The Shizuku options are crossed out (and say "needs Shizuku") until Shizuku is ready; until then the button simply works normally.
 
 "Normal, on release" holds the button's normal press back and sends it when you let go, so a long press never also counts as a short one. Page Up/Down are sent the same way (on release). All of these swallow the physical key, so there is no volume change or double press.
 
@@ -26,6 +26,26 @@ A third input: press the second volume button within the hold time of the first 
 Install Shizuku and start it (on Android 11 without root, with wireless debugging; it must be started again after each reboot). Key Change asks Shizuku for permission (an "Allow" button on its screen) and starts a small helper that sends the key presses. Without Shizuku nothing breaks.
 
 If a button is set to something that needs Shizuku and it is not ready when Key Change starts (after a reboot, say), a notification tells you and takes you to Shizuku; it disappears by itself once Shizuku connects. It has its own notification channel, so sound, vibration or silence is chosen in Android's notification settings for Key Change (Advanced > Notification settings).
+
+## Look
+Strictly black and white for e-ink: white controls with a solid black outline that invert to black while pressed (`UiStyle.kt`).
+
+## How the code is organised
+All code is under `app/src/main/kotlin/io/github/oldmatex/keychange/`.
+
+| File | Job |
+| --- | --- |
+| `logic/Config.kt` | The settings data (actions, short-press modes, hold-time limits). Plain Kotlin, no Android. |
+| `logic/LongPressTracker.kt` | The timing rules: long press, short press, both buttons together, minimum gap. Plain Kotlin, unit-tested on a PC. |
+| `logic/AppSort.kt` | Order of the "Open app" list (launchers first). Plain Kotlin, unit-tested. |
+| `KeyChangeService.kt` | The accessibility service: receives the volume keys, feeds the tracker, runs the actions. |
+| `Prefs.kt` | Saves and loads the settings. |
+| `MainActivity.kt`, `AdvancedActivity.kt`, `UiStyle.kt` | The screens and the black-and-white look. |
+| `AppLister.kt` | Finds the installed apps for "Open app". |
+| `ShizukuBridge.kt`, `shizuku/InjectService.kt`, `aidl/.../IInjectService.aidl` | Shizuku connection and the helper that injects key presses with shell rights. |
+| `ShizukuReminder.kt` | The "Shizuku needed" notification. |
+
+Tests are in `app/src/test/`. They cover the plain-Kotlin logic; the Android parts are checked on a device.
 
 ## Planned
 A per-app "leave alone" list, more actions.

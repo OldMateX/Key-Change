@@ -2,8 +2,13 @@ package io.github.oldmatex.keychange.logic
 
 /** Time source and scheduler, so the key timing can be tested on a PC with a fake clock. */
 interface Clock {
+    /** The current time in milliseconds. */
     fun now(): Long
+
+    /** Runs [r] after [delayMs] ms. */
     fun post(r: Runnable, delayMs: Long)
+
+    /** Cancels a pending [post]. */
     fun remove(r: Runnable)
 }
 
@@ -39,10 +44,17 @@ class LongPressTracker(
     private val shortPress: (Key, ShortPress) -> Unit = { _, _ -> },
     private val fireChord: (KeyConfig, Config) -> Unit = { _, _ -> },
 ) {
+    /** What is known about one button's current press. */
     private class State {
+        /** The pending "long press reached" timer; null when none. */
         var timer: Runnable? = null
+        /** The long press has fired for this press. */
         var fired = false
+
+        /** The button is physically down right now. */
         var isDown = false
+
+        /** When this press began (ms), used for the both-buttons window. */
         var downAt = 0L
         /** This press became part of a both-buttons chord: nothing else happens for it. */
         var chord = false
@@ -52,7 +64,10 @@ class LongPressTracker(
         val swallowed get() = mode != ShortPress.NORMAL
     }
 
+    /** One [State] per button. */
     private val states = Key.values().associateWith { State() }
+
+    /** When an action last ran, for the [MIN_GAP_MS] rule (MIN_VALUE = never). */
     private var lastLaunchAt = Long.MIN_VALUE
 
     /** @return true if the key event must be swallowed (never for the first down of a press) */
@@ -125,6 +140,7 @@ class LongPressTracker(
     /** Stops everything pending (service switched off or interrupted). */
     fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.chord = false; it.isDown = false; it.mode = ShortPress.NORMAL }
 
+    /** Stops a button's pending long-press timer. */
     private fun cancel(state: State) {
         state.timer?.let(clock::remove)
         state.timer = null

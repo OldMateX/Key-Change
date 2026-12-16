@@ -68,13 +68,15 @@ data class Config(
     /** The third input: both volume buttons pressed together. Only [KeyConfig.action] and [KeyConfig.appPackage] are used. */
     val chord: KeyConfig = KeyConfig(),
 ) {
+    /** The settings of one button. */
     fun forKey(key: Key): KeyConfig = if (key == Key.VOLUME_DOWN) volumeDown else volumeUp
 
-    /** True if any button's setting needs Shizuku (used for the greyed options, the status line and the reminders). */
+    /** True if any button's setting needs Shizuku (used for the crossed-out options, the status line and the reminders). */
     val usesShizuku: Boolean
         get() = volumeDown.short.needsShizuku || volumeUp.short.needsShizuku
 }
 
+/** The allowed range and steps of the hold time (the time a button must be held for a long press), in milliseconds. */
 object Limits {
     const val HOLD_MIN = 300L
     const val HOLD_MAX = 1500L

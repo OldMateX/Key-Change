@@ -2,8 +2,8 @@ package io.github.oldmatex.keychange
 
 import android.app.Activity
 import android.graphics.Color
-import android.graphics.Typeface
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -15,8 +15,10 @@ import android.widget.TextView
 /** Settings most people never need. */
 class AdvancedActivity : Activity() {
 
+    /** Converts density-independent pixels to real pixels. */
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /** Builds the whole (short, static) screen: the troubleshooting switch and the notification shortcuts. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
@@ -60,9 +62,8 @@ class AdvancedActivity : Activity() {
             textSize = 13f
             setTextColor(Color.BLACK)
         })
-        column.addView(Button(this).apply {
+        column.addView(UiStyle.outline(this, Button(this)).apply {
             text = "Notification settings (sound, silent)"
-            setAllCaps(false)
             setOnClickListener {
                 ShizukuReminder.ensureChannel(this@AdvancedActivity)
                 startActivity(
@@ -72,13 +73,12 @@ class AdvancedActivity : Activity() {
                 )
             }
         })
-        column.addView(Button(this).apply {
+        column.addView(UiStyle.outline(this, Button(this)).apply {
             text = "Show the Shizuku reminder now (test)"
-            setAllCaps(false)
             setOnClickListener {
-                val state = ShizukuBridge.state(this@AdvancedActivity)
-                // For a test, show it even when Shizuku is ready (as "not running" text would be wrong): only when not ready.
-                ShizukuReminder.show(this@AdvancedActivity, state)
+                // Shows the reminder for Shizuku's real state; when Shizuku is ready there is nothing to remind about,
+                // so nothing appears (a made-up "not running" message would be wrong).
+                ShizukuReminder.show(this@AdvancedActivity, ShizukuBridge.state(this@AdvancedActivity))
             }
         })
         setContentView(ScrollView(this).apply { addView(column) })

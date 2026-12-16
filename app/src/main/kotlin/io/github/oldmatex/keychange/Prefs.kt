@@ -11,8 +11,10 @@ import io.github.oldmatex.keychange.logic.ShortPress
 
 /** Stores [Config] in SharedPreferences. The service reads it afresh on every key-down, so changes apply at once. */
 class Prefs(context: Context) {
+    /** The preferences file "key_change" (private to this app). */
     private val p: SharedPreferences = context.applicationContext.getSharedPreferences("key_change", Context.MODE_PRIVATE)
 
+    /** Reads every setting (with defaults for anything never saved). */
     fun load(): Config = Config(
         enabled = p.getBoolean(ENABLED, true),
         holdMs = Limits.coerceHold(p.getLong(HOLD_MS, Limits.HOLD_DEFAULT)),
@@ -25,6 +27,7 @@ class Prefs(context: Context) {
         ),
     )
 
+    /** One button's long-press action, chosen app and short-press mode. Keys are prefixed with the button's name, e.g. VOLUME_DOWN_action. */
     private fun loadKey(key: Key) = KeyConfig(
         action = ActionType.fromName(p.getString("${key.name}_action", null)),
         appPackage = p.getString("${key.name}_app", null),
@@ -37,10 +40,14 @@ class Prefs(context: Context) {
         return if (p.getBoolean("${key.name}_block_short", false)) ShortPress.NOTHING else ShortPress.NORMAL
     }
 
+    /** Master switch. */
     fun setEnabled(v: Boolean) = p.edit().putBoolean(ENABLED, v).apply()
+    /** Hold time in ms (clamped to the allowed range). */
     fun setHoldMs(ms: Long) = p.edit().putLong(HOLD_MS, Limits.coerceHold(ms)).apply()
+    /** The debug "message when a long press fires" switch. */
     fun setShowMessage(v: Boolean) = p.edit().putBoolean(SHOW_MESSAGE, v).apply()
 
+    /** Saves one button's settings (and removes the old-version key it replaces). */
     fun setKey(key: Key, cfg: KeyConfig) = p.edit()
         .putString("${key.name}_action", cfg.action.name)
         .putString("${key.name}_app", cfg.appPackage)
@@ -48,6 +55,7 @@ class Prefs(context: Context) {
         .remove("${key.name}_block_short")
         .apply()
 
+    /** Saves the "both buttons together" action (only its action and app are used). */
     fun setChord(cfg: KeyConfig) = p.edit()
         .putString("chord_action", cfg.action.name)
         .putString("chord_app", cfg.appPackage)
