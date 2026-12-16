@@ -25,6 +25,8 @@ A third input: press the second volume button within the hold time of the first 
 ## Shizuku
 Install Shizuku and start it (on Android 11 without root, with wireless debugging; it must be started again after each reboot). Key Change asks Shizuku for permission (an "Allow" button on its screen) and starts a small helper that sends the key presses. Without Shizuku nothing breaks.
 
+If a button is set to something that needs Shizuku and it is not ready when Key Change starts (after a reboot, say), a notification tells you and takes you to Shizuku; it disappears by itself once Shizuku connects. It has its own notification channel, so sound, vibration or silence is chosen in Android's notification settings for Key Change (Advanced > Notification settings).
+
 ## Planned
 A per-app "leave alone" list, more actions.
 

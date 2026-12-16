@@ -37,19 +37,18 @@ class KeyChangeService : AccessibilityService() {
         )
     }
 
+    /** Takes the Shizuku notification away as soon as Shizuku is ready. */
+    private val shizukuChanged: () -> Unit = {
+        handler.post { if (ShizukuBridge.isReady()) ShizukuReminder.cancel(this) }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         ShizukuBridge.start(this)
-        // Shizuku needs a moment to connect; if a button needs it and it is still not ready, say so once.
+        ShizukuBridge.addListener(shizukuChanged)
+        // Shizuku needs a moment to connect; if a button needs it and it is still not ready, remind once.
         handler.postDelayed({
-            if (prefs.load().usesShizuku) {
-                val state = ShizukuBridge.state(this)
-                if (state != ShizukuBridge.State.READY) {
-                    runCatching {
-                        Toast.makeText(this, "Key Change: ${state.text}. Buttons that need it work normally until it is ready.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
+            if (prefs.load().usesShizuku) ShizukuReminder.show(this, ShizukuBridge.state(this))
         }, 3000)
     }
 
@@ -63,6 +62,7 @@ class KeyChangeService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         tracker.cancelAll()
+        ShizukuBridge.removeListener(shizukuChanged)
         return super.onUnbind(intent)
     }
 
