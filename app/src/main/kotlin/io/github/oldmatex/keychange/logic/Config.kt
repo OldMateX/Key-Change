@@ -11,7 +11,8 @@ enum class ActionType(val label: String) {
     RECENTS("Recent apps"),
     SCREENSHOT("Screenshot"),
     /** Full e-ink refresh (Hanvon devices: the broadcast the quick-settings Refresh tile sends). */
-    REFRESH("Refresh screen (full e-ink refresh)");
+    REFRESH("Refresh screen (full e-ink refresh)"),
+    BACK("Back");
 
     companion object {
         /** Unknown or missing names (old settings, hand edits) mean [NONE]. */
@@ -27,6 +28,8 @@ enum class ShortPress(val label: String, val needsShizuku: Boolean) {
     NOTHING("Does nothing", false),
     /** Full e-ink refresh (Hanvon devices), sent when you let go. Swallows the key; needs no Shizuku. */
     REFRESH("Refresh screen (full e-ink refresh)", false),
+    /** Android's Back action, sent when you let go. Swallows the key; needs no Shizuku. */
+    BACK("Back", false),
     /** The key is held back and the normal press is sent when you let go, unless it turned into a long press. */
     NORMAL_ON_RELEASE("Normal, on release (a long press never also acts as a short one)", true),
     PAGE_UP("Page Up", true),
@@ -62,6 +65,8 @@ data class Config(
     val showMessage: Boolean = false,
     val volumeDown: KeyConfig = KeyConfig(),
     val volumeUp: KeyConfig = KeyConfig(),
+    /** The third input: both volume buttons pressed together. Only [KeyConfig.action] and [KeyConfig.appPackage] are used. */
+    val chord: KeyConfig = KeyConfig(),
 ) {
     fun forKey(key: Key): KeyConfig = if (key == Key.VOLUME_DOWN) volumeDown else volumeUp
 

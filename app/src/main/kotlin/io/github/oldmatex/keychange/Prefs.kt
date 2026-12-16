@@ -19,6 +19,10 @@ class Prefs(context: Context) {
         showMessage = p.getBoolean(SHOW_MESSAGE, false),
         volumeDown = loadKey(Key.VOLUME_DOWN),
         volumeUp = loadKey(Key.VOLUME_UP),
+        chord = KeyConfig(
+            action = ActionType.fromName(p.getString("chord_action", null)),
+            appPackage = p.getString("chord_app", null),
+        ),
     )
 
     private fun loadKey(key: Key) = KeyConfig(
@@ -42,6 +46,11 @@ class Prefs(context: Context) {
         .putString("${key.name}_app", cfg.appPackage)
         .putString("${key.name}_short", cfg.short.name)
         .remove("${key.name}_block_short")
+        .apply()
+
+    fun setChord(cfg: KeyConfig) = p.edit()
+        .putString("chord_action", cfg.action.name)
+        .putString("chord_app", cfg.appPackage)
         .apply()
 
     private companion object {

@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.oldmatex.keychange.logic.ActionType
+import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.Limits
@@ -102,6 +103,7 @@ class MainActivity : Activity() {
 
         addKeySection(Key.VOLUME_DOWN, "Volume Down", cfg.volumeDown)
         addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
+        addChordSection(cfg)
         addShizukuSection(cfg.usesShizuku)
 
         column.addView(label("Hold time", 18f, true))
@@ -135,28 +137,54 @@ class MainActivity : Activity() {
         column.addView(gap())
     }
 
-    private fun chooseAction(key: Key) {
+    /** The settings for a button, or (key = null) for "both buttons together". */
+    private fun cfgOf(key: Key?): KeyConfig = if (key == null) prefs.load().chord else prefs.load().forKey(key)
+
+    private fun saveCfg(key: Key?, cfg: KeyConfig) {
+        if (key == null) prefs.setChord(cfg) else prefs.setKey(key, cfg)
+    }
+
+    private fun chooseAction(key: Key?) {
         val actions = ActionType.values()
         AlertDialog.Builder(this)
-            .setTitle("Long press")
+            .setTitle(if (key == null) "Both buttons together" else "Long press")
             .setItems(actions.map { it.label }.toTypedArray()) { _, i ->
-                val old = prefs.load().forKey(key)
-                prefs.setKey(key, old.copy(action = actions[i]))
+                val old = cfgOf(key)
+                saveCfg(key, old.copy(action = actions[i]))
                 render()
                 if (actions[i] == ActionType.OPEN_APP && old.appPackage.isNullOrBlank()) chooseApp(key)
             }
             .show()
     }
 
-    private fun chooseApp(key: Key) {
+    private fun chooseApp(key: Key?) {
         val apps = AppLister.list(this)
         AlertDialog.Builder(this)
             .setTitle("Open app (launchers first)")
             .setItems(apps.map { if (it.isHome) "[Launcher] ${it.label}" else it.label }.toTypedArray()) { _, i ->
-                prefs.setKey(key, prefs.load().forKey(key).copy(appPackage = apps[i].packageName))
+                saveCfg(key, cfgOf(key).copy(appPackage = apps[i].packageName))
                 render()
             }
             .show()
+    }
+
+    /** The third input: both volume buttons pressed together, within the hold time of each other. */
+    private fun addChordSection(cfg: Config) {
+        column.addView(label("Both buttons together", 18f, true))
+        column.addView(label("Press the second volume button within ${cfg.holdMs} ms of the first.", 13f))
+        column.addView(button("Action: ${cfg.chord.action.label}") { chooseAction(null) })
+        if (cfg.chord.action == ActionType.OPEN_APP) {
+            column.addView(button("App: ${AppLister.labelFor(this, cfg.chord.appPackage)}") { chooseApp(null) })
+        }
+        val leaks = cfg.chord.active && !ShizukuBridge.isReady() &&
+            (cfg.volumeDown.short == ShortPress.NORMAL || cfg.volumeUp.short == ShortPress.NORMAL)
+        if (leaks) {
+            column.addView(label(
+                "Without Shizuku, the first button's normal press still goes through when you press both. Set its short press to something other than Normal, or start Shizuku.",
+                13f, true,
+            ))
+        }
+        column.addView(gap())
     }
 
     /** Short press options; the ones that need Shizuku are greyed out (and cannot be picked) until it is ready. */

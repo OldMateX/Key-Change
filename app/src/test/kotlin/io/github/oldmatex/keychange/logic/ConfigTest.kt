@@ -46,4 +46,12 @@ class ConfigTest {
         assertEquals(ShortPress.REFRESH, ShortPress.REFRESH.effective(false))
         assertFalse(Config(volumeDown = KeyConfig(short = ShortPress.REFRESH)).usesShizuku)
     }
+
+    @Test fun backAndChordSettings() {
+        assertTrue(KeyConfig(ActionType.BACK).active)
+        assertFalse(ShortPress.BACK.needsShizuku)
+        assertFalse(Config().chord.active)
+        assertTrue(Config(chord = KeyConfig(ActionType.REFRESH)).chord.active)
+        assertEquals(ActionType.BACK, ActionType.fromName("BACK"))
+    }
 }

@@ -14,8 +14,10 @@ class LongPressTrackerTest {
     private val fired = mutableListOf<Pair<Key, ActionType>>()
     private var ready = true
     private val shorts = mutableListOf<Pair<Key, ShortPress>>()
+    private val chords = mutableListOf<ActionType>()
     private val tracker = LongPressTracker(
         clock, { config }, { k, kc, _ -> fired += k to kc.action }, { ready }, { k, m -> shorts += k to m },
+        { kc, _ -> chords += kc.action },
     )
     private val hold get() = config.holdMs
 
@@ -261,5 +263,109 @@ class LongPressTrackerTest {
         config = config.copy(volumeUp = KeyConfig(ActionType.REFRESH))
         tracker.onDown(Key.VOLUME_UP, 0); clock.advance(hold)
         assertEquals(listOf(Key.VOLUME_UP to ActionType.REFRESH), fired)
+    }
+
+    // --- both buttons together (chord) and Back ---
+
+    private fun withChord(down: ShortPress = ShortPress.NORMAL, up: ShortPress = ShortPress.NORMAL) {
+        config = config.copy(
+            volumeDown = KeyConfig(ActionType.NONE, null, down),
+            volumeUp = KeyConfig(ActionType.NONE, null, up),
+            chord = KeyConfig(ActionType.BACK),
+        )
+    }
+
+    @Test fun secondButtonWithinTheHoldTimeFiresTheChordOnceAndSwallowsIt() {
+        ready = false
+        withChord()
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0)) // no Shizuku: the first press still passes
+        clock.advance(hold - 50)
+        assertTrue(tracker.onDown(Key.VOLUME_UP, 0))
+        assertEquals(listOf(ActionType.BACK), chords)
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN)) // its down went through, so its up must too
+        assertTrue(tracker.onUp(Key.VOLUME_UP))
+        assertTrue(fired.isEmpty() && shorts.isEmpty())
+    }
+
+    @Test fun chordWorksInEitherOrder() {
+        withChord()
+        tracker.onDown(Key.VOLUME_UP, 0); clock.advance(100)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertEquals(1, chords.size)
+    }
+
+    @Test fun secondButtonAfterTheHoldTimeIsNotAChord() {
+        withChord()
+        tracker.onDown(Key.VOLUME_DOWN, 0)
+        clock.advance(hold + 1)
+        tracker.onDown(Key.VOLUME_UP, 0)
+        assertTrue(chords.isEmpty())
+    }
+
+    @Test fun aFirstButtonThatAlreadyBecameALongPressIsNotPartOfAChord() {
+        config = config.copy(volumeDown = KeyConfig(ActionType.RECENTS), chord = KeyConfig(ActionType.BACK))
+        tracker.onDown(Key.VOLUME_DOWN, 0)
+        clock.advance(hold)
+        tracker.onDown(Key.VOLUME_UP, 0)
+        assertTrue(chords.isEmpty())
+        assertEquals(1, fired.size)
+    }
+
+    @Test fun releasingTheFirstButtonBeforeThePressMeansNoChord() {
+        withChord()
+        tracker.onDown(Key.VOLUME_DOWN, 0); clock.advance(50); tracker.onUp(Key.VOLUME_DOWN)
+        tracker.onDown(Key.VOLUME_UP, 0)
+        assertTrue(chords.isEmpty())
+    }
+
+    @Test fun withShizukuTheFirstNormalPressIsHeldBackAndNeverLeaksIntoAChord() {
+        withChord()
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0)) // held back so the second button can still arrive
+        clock.advance(100)
+        assertTrue(tracker.onDown(Key.VOLUME_UP, 0))
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertTrue(tracker.onUp(Key.VOLUME_UP))
+        assertTrue(shorts.isEmpty()) // no replayed volume press after the chord
+        assertEquals(1, chords.size)
+    }
+
+    @Test fun withShizukuALoneNormalPressIsStillSentOnRelease() {
+        withChord()
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(100)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.NORMAL_ON_RELEASE), shorts)
+    }
+
+    @Test fun withoutAChordActionNormalPressesAreUntouched() {
+        config = config.copy(chord = KeyConfig(ActionType.NONE))
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun chordNeverRepeatsWhileOneButtonStaysDown() {
+        withChord()
+        tracker.onDown(Key.VOLUME_DOWN, 0); tracker.onDown(Key.VOLUME_UP, 0)
+        tracker.onUp(Key.VOLUME_UP)
+        clock.advance(10)
+        tracker.onDown(Key.VOLUME_UP, 0) // pressed again while the first is still held
+        assertEquals(1, chords.size)
+    }
+
+    @Test fun chordIsOffWhenKeyChangeIsOff() {
+        withChord()
+        config = config.copy(enabled = false)
+        tracker.onDown(Key.VOLUME_DOWN, 0)
+        assertFalse(tracker.onDown(Key.VOLUME_UP, 0))
+        assertTrue(chords.isEmpty())
+    }
+
+    @Test fun backShortPressIsSwallowedAndReportedOnReleaseWithoutShizuku() {
+        ready = false
+        setDown(ShortPress.BACK)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(100)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.BACK), shorts)
     }
 }

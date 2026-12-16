@@ -17,12 +17,19 @@ interface Clock {
  * any app. If the press ends before turning into a long press, [shortPress] is told (on release) so the service can send
  * the normal press or a Page key through Shizuku. If Shizuku is not ready the setting counts as NORMAL: the key is left alone.
  *
+ * Both buttons together ([Config.chord]) is a third input: if the second button goes down while the first is still down
+ * and the first has been down no longer than the hold time (and has not become a long press), [fireChord] runs at once
+ * and neither button does anything else until it is released. To stop the first button's normal press leaking out
+ * before the second arrives, a button set to [ShortPress.NORMAL] is held back (and sent on release) while a chord action
+ * is set and Shizuku is ready; without Shizuku the first press still goes through.
+ *
  * Everything that touches Android (receiving key events, running the action) is done by the service.
  *
  * @param config read afresh on every key-down, so changes in the settings apply at once
  * @param fire called once per press, when the key has been held for the hold time
  * @param shizukuReady asked on every key-down
  * @param shortPress called on release for a swallowed press that was a short one, with what it should now do
+ * @param fireChord called once when both buttons are pressed together
  */
 class LongPressTracker(
     private val clock: Clock,
@@ -30,10 +37,15 @@ class LongPressTracker(
     private val fire: (Key, KeyConfig, Config) -> Unit,
     private val shizukuReady: () -> Boolean = { false },
     private val shortPress: (Key, ShortPress) -> Unit = { _, _ -> },
+    private val fireChord: (KeyConfig, Config) -> Unit = { _, _ -> },
 ) {
     private class State {
         var timer: Runnable? = null
         var fired = false
+        var isDown = false
+        var downAt = 0L
+        /** This press became part of a both-buttons chord: nothing else happens for it. */
+        var chord = false
         /** What a short press of this press does, decided at its first down. */
         var mode = ShortPress.NORMAL
         /** This press was swallowed from its first down, so its repeats and its up are too. */
@@ -49,9 +61,35 @@ class LongPressTracker(
         if (repeatCount == 0) {
             cancel(state)
             state.fired = false
+            state.chord = false
+            state.isDown = true
+            state.downAt = clock.now()
             val cfg = config()
             val keyCfg = cfg.forKey(key)
-            state.mode = if (cfg.enabled) keyCfg.short.effective(shizukuReady()) else ShortPress.NORMAL
+            val ready = shizukuReady()
+
+            // Both buttons together: the other one is still down, young enough, and not yet a long press.
+            val otherKey = if (key == Key.VOLUME_DOWN) Key.VOLUME_UP else Key.VOLUME_DOWN
+            val other = states.getValue(otherKey)
+            if (cfg.enabled && cfg.chord.active && other.isDown && !other.fired && !other.chord &&
+                state.downAt - other.downAt <= Limits.coerceHold(cfg.holdMs)
+            ) {
+                cancel(other)
+                other.chord = true
+                state.chord = true
+                state.mode = ShortPress.NOTHING // this button's whole press is swallowed
+                val now = clock.now()
+                if (lastLaunchAt == Long.MIN_VALUE || now - lastLaunchAt >= MIN_GAP_MS) {
+                    lastLaunchAt = now
+                    fireChord(cfg.chord, cfg)
+                }
+                return true
+            }
+
+            var mode = if (cfg.enabled) keyCfg.short.effective(ready) else ShortPress.NORMAL
+            // Hold a normal press back until release, so it cannot leak out before a chord's second button arrives.
+            if (cfg.enabled && cfg.chord.active && mode == ShortPress.NORMAL && ready) mode = ShortPress.NORMAL_ON_RELEASE
+            state.mode = mode
             if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: only the short-press setting matters
             val t = Runnable {
                 state.timer = null
@@ -68,7 +106,7 @@ class LongPressTracker(
             return state.swallowed
         }
         // The firmware's own long-press detection works on repeats; once ours has fired, don't pass them on.
-        return state.swallowed || state.fired
+        return state.swallowed || state.fired || state.chord
     }
 
     /** @return true if the key event must be swallowed (when this press was swallowed from its first down) */
@@ -76,14 +114,16 @@ class LongPressTracker(
         val state = states.getValue(key)
         cancel(state)
         val swallow = state.swallowed
-        if (swallow && !state.fired && state.mode != ShortPress.NOTHING) shortPress(key, state.mode)
+        if (swallow && !state.fired && !state.chord && state.mode != ShortPress.NOTHING) shortPress(key, state.mode)
         state.fired = false
+        state.chord = false
+        state.isDown = false
         state.mode = ShortPress.NORMAL
         return swallow
     }
 
     /** Stops everything pending (service switched off or interrupted). */
-    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.mode = ShortPress.NORMAL }
+    fun cancelAll() = states.values.forEach { cancel(it); it.fired = false; it.chord = false; it.isDown = false; it.mode = ShortPress.NORMAL }
 
     private fun cancel(state: State) {
         state.timer?.let(clock::remove)

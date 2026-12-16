@@ -32,7 +32,9 @@ class KeyChangeService : AccessibilityService() {
     }
     private val prefs by lazy { Prefs(this) }
     private val tracker by lazy {
-        LongPressTracker(clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress)
+        LongPressTracker(
+            clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress, ::runChord,
+        )
     }
 
     override fun onServiceConnected() {
@@ -87,16 +89,25 @@ class KeyChangeService : AccessibilityService() {
             ShortPress.PAGE_UP -> KeyEvent.KEYCODE_PAGE_UP
             ShortPress.PAGE_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
             ShortPress.REFRESH -> { refreshScreen(); return }
+            ShortPress.BACK -> { performGlobalAction(GLOBAL_ACTION_BACK); return }
             ShortPress.NORMAL, ShortPress.NOTHING -> return
         }
         ShizukuBridge.pressKey(code)
     }
 
     private fun runAction(key: Key, keyCfg: KeyConfig, cfg: Config) {
+        execute(if (key == Key.VOLUME_DOWN) "Volume Down long press" else "Volume Up long press", keyCfg, cfg)
+    }
+
+    /** Both volume buttons pressed together. */
+    private fun runChord(keyCfg: KeyConfig, cfg: Config) {
+        execute("Both volume buttons", keyCfg, cfg)
+    }
+
+    private fun execute(name: String, keyCfg: KeyConfig, cfg: Config) {
         if (cfg.showMessage) {
             val what = if (keyCfg.action == ActionType.OPEN_APP) keyCfg.appPackage.orEmpty() else keyCfg.action.label
-            val name = if (key == Key.VOLUME_DOWN) "Volume Down" else "Volume Up"
-            runCatching { Toast.makeText(this, "Key Change: $name long press: $what", Toast.LENGTH_SHORT).show() }
+            runCatching { Toast.makeText(this, "Key Change: $name: $what", Toast.LENGTH_SHORT).show() }
         }
         when (keyCfg.action) {
             ActionType.OPEN_APP -> keyCfg.appPackage?.let(::openApp)
@@ -105,6 +116,7 @@ class KeyChangeService : AccessibilityService() {
             ActionType.SCREENSHOT ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
             ActionType.REFRESH -> refreshScreen()
+            ActionType.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
             ActionType.NONE -> Unit
         }
     }
