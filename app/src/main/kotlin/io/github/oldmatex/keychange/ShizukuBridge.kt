@@ -132,6 +132,16 @@ object ShizukuBridge {
         else Shizuku.requestPermission(REQUEST_CODE)
     }
 
+    /**
+     * Records the system log for [seconds] through Shizuku and returns the refresh-related lines (null if Shizuku is not
+     * ready or the call failed). Blocks for the whole time, so call it from a background thread.
+     */
+    fun captureLog(seconds: Int): String? = try {
+        service?.captureLog(seconds)
+    } catch (e: Exception) {
+        null
+    }
+
     /** Sends one press of [keyCode] to the system. False if Shizuku is not ready or the system refused it. */
     fun pressKey(keyCode: Int): Boolean = try {
         service?.pressKey(keyCode) ?: false

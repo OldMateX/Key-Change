@@ -137,17 +137,12 @@ class KeyChangeService : AccessibilityService() {
     }
 
     /**
-     * Full e-ink refresh. On the Hanvon Clear7 the quick-settings Refresh tile sends this ordinary broadcast to SystemUI
-     * (found with logcat: "hanvon.intent.fullrefrsh.user" -> a full redraw). The twin action ending in ".system" is
-     * a protected broadcast only the system may send, so it is not used. Other devices ignore the broadcast.
+     * Full e-ink refresh: sends the broadcast action saved in the settings (Advanced > Screen refresh). It starts as the
+     * one the Hanvon Clear7's quick-settings Refresh tile sends ("hanvon.intent.fullrefrsh.user"; its twin ending in
+     * ".system" is protected, only the system may send it). Other devices can learn their own with "Learn refresh".
      */
     private fun refreshScreen() {
-        runCatching { sendBroadcast(Intent(REFRESH_ACTION)) }
-    }
-
-    private companion object {
-        /** Broadcast action the Hanvon quick-settings Refresh tile sends. */
-        const val REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
+        RefreshSender.send(this, prefs.load().refreshAction)
     }
 
     /**

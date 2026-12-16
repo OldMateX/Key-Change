@@ -3,6 +3,7 @@ package io.github.oldmatex.keychange
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.oldmatex.keychange.logic.ActionType
+import io.github.oldmatex.keychange.logic.DEFAULT_REFRESH_ACTION
 import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
@@ -19,6 +20,7 @@ class Prefs(context: Context) {
         enabled = p.getBoolean(ENABLED, true),
         holdMs = Limits.coerceHold(p.getLong(HOLD_MS, Limits.HOLD_DEFAULT)),
         showMessage = p.getBoolean(SHOW_MESSAGE, false),
+        refreshAction = p.getString(REFRESH_ACTION, null) ?: DEFAULT_REFRESH_ACTION,
         volumeDown = loadKey(Key.VOLUME_DOWN),
         volumeUp = loadKey(Key.VOLUME_UP),
         chord = KeyConfig(
@@ -44,6 +46,9 @@ class Prefs(context: Context) {
     fun setEnabled(v: Boolean) = p.edit().putBoolean(ENABLED, v).apply()
     /** Hold time in ms (clamped to the allowed range). */
     fun setHoldMs(ms: Long) = p.edit().putLong(HOLD_MS, Limits.coerceHold(ms)).apply()
+    /** The broadcast action behind "Refresh screen" (blank switches refresh off). */
+    fun setRefreshAction(action: String) = p.edit().putString(REFRESH_ACTION, action.trim()).apply()
+
     /** The debug "message when a long press fires" switch. */
     fun setShowMessage(v: Boolean) = p.edit().putBoolean(SHOW_MESSAGE, v).apply()
 
@@ -65,5 +70,6 @@ class Prefs(context: Context) {
         const val ENABLED = "enabled"
         const val HOLD_MS = "hold_ms"
         const val SHOW_MESSAGE = "show_message"
+        const val REFRESH_ACTION = "refresh_action"
     }
 }

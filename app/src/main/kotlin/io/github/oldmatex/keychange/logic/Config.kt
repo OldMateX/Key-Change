@@ -58,11 +58,19 @@ data class KeyConfig(
         get() = action != ActionType.NONE && !(action == ActionType.OPEN_APP && appPackage.isNullOrBlank())
 }
 
+/** The refresh broadcast the Hanvon Clear7's quick-settings Refresh tile sends (the starting value of the refresh setting). */
+const val DEFAULT_REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
+
 /** All settings, as the service reads them on every key press. */
 data class Config(
     val enabled: Boolean = true,
     val holdMs: Long = Limits.HOLD_DEFAULT,
     val showMessage: Boolean = false,
+    /**
+     * The broadcast action sent by the "Refresh screen" actions. Blank = refresh does nothing. It is an ordinary
+     * broadcast, so it works without Shizuku; Shizuku is only used (once) to help find it.
+     */
+    val refreshAction: String = DEFAULT_REFRESH_ACTION,
     val volumeDown: KeyConfig = KeyConfig(),
     val volumeUp: KeyConfig = KeyConfig(),
     /** The third input: both volume buttons pressed together. Only [KeyConfig.action] and [KeyConfig.appPackage] are used. */

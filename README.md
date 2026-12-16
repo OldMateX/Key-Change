@@ -10,7 +10,7 @@ Long-press the volume buttons to open an app, go Home, open Recent apps or take 
 3. For Volume Down and Volume Up choose an action: Nothing, Open app, Home, Recent apps or Screenshot. Open app lists launcher apps first, then everything else alphabetically.
 4. If your device has its own long-press setting for the volume buttons, set that to None.
 
-Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen or Back. **Short press:** Normal, Does nothing, Refresh screen, Back, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". "Refresh screen" is a full e-ink refresh (it sends the broadcast the Hanvon Clear7's quick-settings Refresh tile sends; it does nothing on other devices and needs no Shizuku). The Shizuku options are crossed out (and say "needs Shizuku") until Shizuku is ready; until then the button simply works normally.
+Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen or Back. **Short press:** Normal, Does nothing, Refresh screen, Back, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". "Refresh screen" is a full e-ink refresh: it sends one broadcast, which starts as the one the Hanvon Clear7's quick-settings Refresh tile sends. On other devices set your own under Advanced > Screen refresh (see below). It needs no Shizuku. The Shizuku options are crossed out (and say "needs Shizuku") until Shizuku is ready; until then the button simply works normally.
 
 "Normal, on release" holds the button's normal press back and sends it when you let go, so a long press never also counts as a short one. Page Up/Down are sent the same way (on release). All of these swallow the physical key, so there is no volume change or double press.
 
@@ -26,6 +26,9 @@ A third input: press the second volume button within the hold time of the first 
 Install Shizuku and start it (on Android 11 without root, with wireless debugging; it must be started again after each reboot). Key Change asks Shizuku for permission (an "Allow" button on its screen) and starts a small helper that sends the key presses. Without Shizuku nothing breaks.
 
 If a button is set to something that needs Shizuku and it is not ready when Key Change starts (after a reboot, say), a notification tells you and takes you to Shizuku; it disappears by itself once Shizuku connects. It has its own notification channel, so sound, vibration or silence is chosen in Android's notification settings for Key Change (Advanced > Notification settings).
+
+## Screen refresh on other devices
+Advanced > Screen refresh holds the broadcast action the Refresh screen actions send. You can type it in, reset it to the Hanvon one, test it, or use **Learn refresh**: Key Change listens to the system log through Shizuku for 15 seconds while you trigger your device's own refresh, suggests the broadcast actions it saw, and saves the one you confirm. Shizuku is only needed for that one step; the saved broadcast is sent by the app itself and keeps working with Shizuku stopped. This only covers devices whose refresh is an ordinary broadcast. Some (for example Onyx Boox, whose SDK refreshes through an `EpdController` call on a view) need a different method, which is not built yet.
 
 ## Look
 Strictly black and white for e-ink: white controls with a solid black outline that invert to black while pressed (`UiStyle.kt`).
@@ -43,6 +46,7 @@ All code is under `app/src/main/kotlin/io/github/oldmatex/keychange/`.
 | `MainActivity.kt`, `AdvancedActivity.kt`, `UiStyle.kt` | The screens and the black-and-white look. |
 | `AppLister.kt` | Finds the installed apps for "Open app". |
 | `ShizukuBridge.kt`, `shizuku/InjectService.kt`, `aidl/.../IInjectService.aidl` | Shizuku connection and the helper that injects key presses with shell rights. |
+| `RefreshSender.kt`, `logic/RefreshFinder.kt` | Sending the refresh broadcast; picking likely refresh actions out of a recorded log (unit-tested). |
 | `ShizukuReminder.kt` | The "Shizuku needed" notification. |
 
 Tests are in `app/src/test/`. They cover the plain-Kotlin logic; the Android parts are checked on a device.

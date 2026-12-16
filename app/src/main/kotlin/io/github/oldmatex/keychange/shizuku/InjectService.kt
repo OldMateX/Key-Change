@@ -38,6 +38,41 @@ class InjectService : IInjectService.Stub() {
         return a && b
     }
 
+    /**
+     * Follows the system log (starting from now) for [seconds] seconds and returns the lines that mention refresh or
+     * e-ink words, so the app can look for the refresh broadcast. Filtering here keeps the answer small enough for
+     * Android's limit on what one call may carry back.
+     */
+    override fun captureLog(seconds: Int): String {
+        val out = StringBuilder()
+        val process = try {
+            ProcessBuilder("logcat", "-T", "1", "-v", "brief", "-b", "all").redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            return ""
+        }
+        val reader = Thread {
+            try {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    val lower = line.lowercase()
+                    if (LOG_WORDS.any { lower.contains(it) }) synchronized(out) {
+                        if (out.length < MAX_LOG_CHARS) out.append(line).append('\n')
+                    }
+                }
+            } catch (e: Exception) {
+                // The process was stopped: that is the normal way this ends.
+            }
+        }
+        reader.start()
+        try {
+            Thread.sleep(seconds.coerceIn(1, 60) * 1000L)
+        } catch (e: InterruptedException) {
+            // Asked to stop early: return what we have.
+        }
+        process.destroy()
+        reader.join(1000)
+        return synchronized(out) { out.toString() }
+    }
+
     /** Builds and sends one key event; false if the system refuses it. */
     private fun inject(action: Int, keyCode: Int, downTime: Long): Boolean {
         // deviceId -1 (virtual keyboard) marks the event as not coming from the physical button, so Key Change's own
@@ -54,6 +89,12 @@ class InjectService : IInjectService.Stub() {
     }
 
     private companion object {
+        /** Log lines are kept only if they contain one of these (lower case). */
+        val LOG_WORDS = listOf("refresh", "refrsh", "epd", "eink")
+
+        /** Upper limit of the text returned (it travels through a size-limited call). */
+        const val MAX_LOG_CHARS = 150_000
+
         /** Do not wait for the target app to handle the event. */
         const val INJECT_INPUT_EVENT_MODE_ASYNC = 0
     }
