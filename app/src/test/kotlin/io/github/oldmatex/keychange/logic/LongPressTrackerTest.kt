@@ -247,4 +247,19 @@ class LongPressTrackerTest {
         assertFalse(tracker.onUp(Key.VOLUME_DOWN))
         assertTrue(shorts.isEmpty())
     }
+
+    @Test fun refreshShortPressIsSwallowedAndReportedOnReleaseEvenWithoutShizuku() {
+        ready = false
+        setDown(ShortPress.REFRESH)
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(100)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.REFRESH), shorts)
+    }
+
+    @Test fun refreshLongPressFiresLikeAnyOtherAction() {
+        config = config.copy(volumeUp = KeyConfig(ActionType.REFRESH))
+        tracker.onDown(Key.VOLUME_UP, 0); clock.advance(hold)
+        assertEquals(listOf(Key.VOLUME_UP to ActionType.REFRESH), fired)
+    }
 }

@@ -10,7 +10,7 @@ Long-press the volume buttons to open an app, go Home, open Recent apps or take 
 3. For Volume Down and Volume Up choose an action: Nothing, Open app, Home, Recent apps or Screenshot. Open app lists launcher apps first, then everything else alphabetically.
 4. If your device has its own long-press setting for the volume buttons, set that to None.
 
-Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps or Screenshot. **Short press:** Normal, Does nothing, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". The Shizuku options are greyed out until Shizuku is ready; until then the button simply works normally.
+Each button has two independent settings. **Long press:** Nothing, Open app, Home, Recent apps, Screenshot or Refresh screen. **Short press:** Normal, Does nothing, Refresh screen, and - with Shizuku running - Page Up, Page Down, or "Normal, on release". "Refresh screen" is a full e-ink refresh (it sends the broadcast the Hanvon Clear7's quick-settings Refresh tile sends; it does nothing on other devices and needs no Shizuku). The Shizuku options are greyed out until Shizuku is ready; until then the button simply works normally.
 
 "Normal, on release" holds the button's normal press back and sends it when you let go, so a long press never also counts as a short one. Page Up/Down are sent the same way (on release). All of these swallow the physical key, so there is no volume change or double press.
 

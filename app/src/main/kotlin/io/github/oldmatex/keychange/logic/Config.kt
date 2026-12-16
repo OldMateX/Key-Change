@@ -9,7 +9,9 @@ enum class ActionType(val label: String) {
     OPEN_APP("Open app"),
     HOME("Home"),
     RECENTS("Recent apps"),
-    SCREENSHOT("Screenshot");
+    SCREENSHOT("Screenshot"),
+    /** Full e-ink refresh (Hanvon devices: the broadcast the quick-settings Refresh tile sends). */
+    REFRESH("Refresh screen (full e-ink refresh)");
 
     companion object {
         /** Unknown or missing names (old settings, hand edits) mean [NONE]. */
@@ -23,6 +25,8 @@ enum class ShortPress(val label: String, val needsShizuku: Boolean) {
     NORMAL("Normal", false),
     /** The button's normal function is off: the key is swallowed and nothing happens. */
     NOTHING("Does nothing", false),
+    /** Full e-ink refresh (Hanvon devices), sent when you let go. Swallows the key; needs no Shizuku. */
+    REFRESH("Refresh screen (full e-ink refresh)", false),
     /** The key is held back and the normal press is sent when you let go, unless it turned into a long press. */
     NORMAL_ON_RELEASE("Normal, on release (a long press never also acts as a short one)", true),
     PAGE_UP("Page Up", true),

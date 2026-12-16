@@ -39,4 +39,11 @@ class ConfigTest {
         assertFalse(Config(volumeDown = KeyConfig(short = ShortPress.NOTHING)).usesShizuku)
         assertTrue(Config(volumeUp = KeyConfig(short = ShortPress.PAGE_UP)).usesShizuku)
     }
+
+    @Test fun refreshIsAnActionAndNeedsNoShizuku() {
+        assertTrue(KeyConfig(ActionType.REFRESH).active)
+        assertFalse(ShortPress.REFRESH.needsShizuku)
+        assertEquals(ShortPress.REFRESH, ShortPress.REFRESH.effective(false))
+        assertFalse(Config(volumeDown = KeyConfig(short = ShortPress.REFRESH)).usesShizuku)
+    }
 }

@@ -86,6 +86,7 @@ class KeyChangeService : AccessibilityService() {
                 if (key == Key.VOLUME_DOWN) KeyEvent.KEYCODE_VOLUME_DOWN else KeyEvent.KEYCODE_VOLUME_UP
             ShortPress.PAGE_UP -> KeyEvent.KEYCODE_PAGE_UP
             ShortPress.PAGE_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
+            ShortPress.REFRESH -> { refreshScreen(); return }
             ShortPress.NORMAL, ShortPress.NOTHING -> return
         }
         ShizukuBridge.pressKey(code)
@@ -103,8 +104,22 @@ class KeyChangeService : AccessibilityService() {
             ActionType.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             ActionType.SCREENSHOT ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            ActionType.REFRESH -> refreshScreen()
             ActionType.NONE -> Unit
         }
+    }
+
+    /**
+     * Full e-ink refresh. On the Hanvon Clear7 the quick-settings Refresh tile sends this ordinary broadcast to SystemUI
+     * (found with logcat: "hanvon.intent.fullrefrsh.user" -> a full redraw). The twin action ending in ".system" is
+     * a protected broadcast only the system may send, so it is not used. Other devices ignore the broadcast.
+     */
+    private fun refreshScreen() {
+        runCatching { sendBroadcast(Intent(REFRESH_ACTION)) }
+    }
+
+    private companion object {
+        const val REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
     }
 
     /**
