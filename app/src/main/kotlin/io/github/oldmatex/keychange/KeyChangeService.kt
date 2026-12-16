@@ -16,6 +16,7 @@ import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.LongPressTracker
+import io.github.oldmatex.keychange.logic.NO_KEY
 import io.github.oldmatex.keychange.logic.ShortPress
 
 /**
@@ -82,10 +83,16 @@ class KeyChangeService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         // Keys Key Change itself (or another app) injected have the virtual keyboard as their device: never handle those.
         if (event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD) return false
+        // The "press the button" screen, while open, takes every key so it can show the key code.
+        if (KeyDetector.active) return KeyDetector.offer(event)
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> Key.VOLUME_DOWN
             KeyEvent.KEYCODE_VOLUME_UP -> Key.VOLUME_UP
-            else -> return false
+            else -> {
+                // Any other key is handled only if it is the extra button the user chose.
+                val chosen = prefs.load().extraKeyCode
+                if (chosen != NO_KEY && event.keyCode == chosen) Key.EXTRA_BUTTON else return false
+            }
         }
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> tracker.onDown(key, event.repeatCount)
@@ -97,8 +104,11 @@ class KeyChangeService : AccessibilityService() {
     /** A swallowed short press ended before it became a long press: send what the setting says, through Shizuku. */
     private fun runShortPress(key: Key, mode: ShortPress) {
         val code = when (mode) {
-            ShortPress.NORMAL_ON_RELEASE ->
-                if (key == Key.VOLUME_DOWN) KeyEvent.KEYCODE_VOLUME_DOWN else KeyEvent.KEYCODE_VOLUME_UP
+            ShortPress.NORMAL_ON_RELEASE -> when (key) {
+                Key.VOLUME_DOWN -> KeyEvent.KEYCODE_VOLUME_DOWN
+                Key.VOLUME_UP -> KeyEvent.KEYCODE_VOLUME_UP
+                Key.EXTRA_BUTTON -> prefs.load().extraKeyCode
+            }
             ShortPress.PAGE_UP -> KeyEvent.KEYCODE_PAGE_UP
             ShortPress.PAGE_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
             ShortPress.REFRESH -> { refreshScreen(); return }
@@ -110,7 +120,12 @@ class KeyChangeService : AccessibilityService() {
 
     /** A button's long press fired: run its action. */
     private fun runAction(key: Key, keyCfg: KeyConfig, cfg: Config) {
-        execute(if (key == Key.VOLUME_DOWN) "Volume Down long press" else "Volume Up long press", keyCfg, cfg)
+        val name = when (key) {
+            Key.VOLUME_DOWN -> "Volume Down long press"
+            Key.VOLUME_UP -> "Volume Up long press"
+            Key.EXTRA_BUTTON -> "${KeyDetector.name(cfg.extraKeyCode)} long press"
+        }
+        execute(name, keyCfg, cfg)
     }
 
     /** Both volume buttons pressed together. */

@@ -368,4 +368,52 @@ class LongPressTrackerTest {
         assertTrue(tracker.onUp(Key.VOLUME_DOWN))
         assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.BACK), shorts)
     }
+
+    // ---- the extra button ----
+
+    @Test fun extraButtonHasItsOwnLongPress() {
+        config = config.copy(extraKeyCode = 4, extra = KeyConfig(ActionType.HOME))
+        tracker.onDown(Key.EXTRA_BUTTON, 0); clock.advance(hold); tracker.onUp(Key.EXTRA_BUTTON)
+        assertEquals(listOf(Key.EXTRA_BUTTON to ActionType.HOME), fired)
+    }
+
+    @Test fun extraButtonShortBackModeSwallowsTheKeyAndReportsOnRelease() {
+        config = config.copy(extraKeyCode = 4, extra = KeyConfig(ActionType.HOME, short = ShortPress.BACK))
+        assertTrue(tracker.onDown(Key.EXTRA_BUTTON, 0))
+        clock.advance(hold - 1)
+        assertTrue(tracker.onUp(Key.EXTRA_BUTTON))
+        assertEquals(listOf(Key.EXTRA_BUTTON to ShortPress.BACK), shorts)
+    }
+
+    @Test fun extraButtonLongPressInBackModeDoesNotAlsoGoBack() {
+        config = config.copy(extraKeyCode = 4, extra = KeyConfig(ActionType.HOME, short = ShortPress.BACK))
+        tracker.onDown(Key.EXTRA_BUTTON, 0); clock.advance(hold); tracker.onUp(Key.EXTRA_BUTTON)
+        assertEquals(1, fired.size)
+        assertTrue(shorts.isEmpty())
+    }
+
+    @Test fun essentialExtraButtonCannotBeSetToDoNothing() {
+        config = config.copy(extraKeyCode = 4, extra = KeyConfig(short = ShortPress.NOTHING))
+        assertFalse(tracker.onDown(Key.EXTRA_BUTTON, 0)) // treated as Normal: the key goes through
+        assertFalse(tracker.onUp(Key.EXTRA_BUTTON))
+    }
+
+    @Test fun nonEssentialExtraButtonCanBeSetToDoNothing() {
+        config = config.copy(extraKeyCode = 131, extra = KeyConfig(short = ShortPress.NOTHING))
+        assertTrue(tracker.onDown(Key.EXTRA_BUTTON, 0))
+        assertTrue(tracker.onUp(Key.EXTRA_BUTTON))
+    }
+
+    @Test fun extraButtonIsNotPartOfTheBothButtonsChord() {
+        config = config.copy(extraKeyCode = 131, extra = KeyConfig(ActionType.HOME), chord = KeyConfig(ActionType.RECENTS))
+        tracker.onDown(Key.VOLUME_DOWN, 0)
+        tracker.onDown(Key.EXTRA_BUTTON, 0)
+        assertTrue(chords.isEmpty())
+    }
+
+    @Test fun extraButtonShizukuOptionNeedsShizukuOnlyWhileAButtonIsChosen() {
+        val c = Config(extra = KeyConfig(short = ShortPress.PAGE_DOWN))
+        assertFalse(c.usesShizuku)
+        assertTrue(c.copy(extraKeyCode = 131).usesShizuku)
+    }
 }

@@ -23,6 +23,7 @@ import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.Limits
+import io.github.oldmatex.keychange.logic.NO_KEY
 import io.github.oldmatex.keychange.logic.ShortPress
 
 /** One plain screen: on/off, each button's short- and long-press action, Shizuku status, and the hold time. */
@@ -124,6 +125,7 @@ class MainActivity : Activity() {
 
         addKeySection(Key.VOLUME_DOWN, "Volume Down", cfg.volumeDown)
         addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
+        addExtraSection(cfg)
         addChordSection(cfg)
         addShizukuSection(cfg.usesShizuku)
 
@@ -153,11 +155,32 @@ class MainActivity : Activity() {
             column.addView(label("Shizuku is not ready, so this button works normally for now.", 13f, true))
         } else if (keyCfg.short != ShortPress.NORMAL) {
             column.addView(label("The button's normal function is replaced in every app.", 13f))
+        } else if (key == Key.EXTRA_BUTTON && prefs.load().extraIsEssential && keyCfg.active) {
+            // A system key such as Back is sent the moment it goes down, so a long press would also act as a short one first.
+            column.addView(label("A long press also sends a normal press first. To avoid that, set Short press to Back (or Normal, on release).", 13f, true))
         }
         column.addView(button("Long press: ${keyCfg.action.label}") { chooseAction(key) })
         if (keyCfg.action == ActionType.OPEN_APP) {
             column.addView(button("App: ${AppLister.labelFor(this, keyCfg.appPackage)}") { chooseApp(key) })
         }
+        column.addView(gap())
+    }
+
+    /**
+     * The extra button block: a way to choose the button by pressing it and, once chosen, the same short- and long-press
+     * choosers as the volume buttons plus a way to remove it.
+     */
+    private fun addExtraSection(cfg: Config) {
+        if (cfg.extraKeyCode == NO_KEY) {
+            column.addView(label("Extra button", 18f, true))
+            column.addView(label("Another button on your device (for example a Boox's front button) can have its own short and long press. Choose it by pressing it.", 13f))
+            column.addView(button("Choose the button (press it)") { startActivity(Intent(this, DetectActivity::class.java)) })
+            column.addView(gap())
+            return
+        }
+        addKeySection(Key.EXTRA_BUTTON, "Extra button: ${KeyDetector.name(cfg.extraKeyCode)}", cfg.extra)
+        column.addView(button("Choose a different button") { startActivity(Intent(this, DetectActivity::class.java)) })
+        column.addView(button("Remove the extra button") { prefs.setExtraKeyCode(NO_KEY); render() })
         column.addView(gap())
     }
 
@@ -221,10 +244,18 @@ class MainActivity : Activity() {
     private fun chooseShort(key: Key) {
         val modes = ShortPress.values()
         val ready = ShizukuBridge.isReady()
-        val labels = modes.map { if (it.needsShizuku && !ready) "${it.label} - needs Shizuku" else it.label }
+        // "Does nothing" is not allowed for a system key (Home, Back, Recent apps) chosen as the extra button.
+        val blocked = { mode: ShortPress -> mode == ShortPress.NOTHING && key == Key.EXTRA_BUTTON && prefs.load().extraIsEssential }
+        val labels = modes.map {
+            when {
+                it.needsShizuku && !ready -> "${it.label} - needs Shizuku"
+                blocked(it) -> "${it.label} - not allowed for this button"
+                else -> it.label
+            }
+        }
         val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
             override fun areAllItemsEnabled(): Boolean = false
-            override fun isEnabled(position: Int): Boolean = ready || !modes[position].needsShizuku
+            override fun isEnabled(position: Int): Boolean = (ready || !modes[position].needsShizuku) && !blocked(modes[position])
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent)
                 (v as? TextView)?.apply {

@@ -8,6 +8,7 @@ import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
 import io.github.oldmatex.keychange.logic.KeyConfig
 import io.github.oldmatex.keychange.logic.Limits
+import io.github.oldmatex.keychange.logic.NO_KEY
 import io.github.oldmatex.keychange.logic.ShortPress
 
 /** Stores [Config] in SharedPreferences. The service reads it afresh on every key-down, so changes apply at once. */
@@ -23,6 +24,8 @@ class Prefs(context: Context) {
         refreshAction = p.getString(REFRESH_ACTION, null) ?: DEFAULT_REFRESH_ACTION,
         volumeDown = loadKey(Key.VOLUME_DOWN),
         volumeUp = loadKey(Key.VOLUME_UP),
+        extra = loadKey(Key.EXTRA_BUTTON),
+        extraKeyCode = p.getInt(EXTRA_KEY_CODE, NO_KEY),
         chord = KeyConfig(
             action = ActionType.fromName(p.getString("chord_action", null)),
             appPackage = p.getString("chord_app", null),
@@ -49,6 +52,9 @@ class Prefs(context: Context) {
     /** The broadcast action behind "Refresh screen" (blank switches refresh off). */
     fun setRefreshAction(action: String) = p.edit().putString(REFRESH_ACTION, action.trim()).apply()
 
+    /** The extra button's Android key code ([NO_KEY] removes the extra button). */
+    fun setExtraKeyCode(code: Int) = p.edit().putInt(EXTRA_KEY_CODE, code).apply()
+
     /** The debug "message when a long press fires" switch. */
     fun setShowMessage(v: Boolean) = p.edit().putBoolean(SHOW_MESSAGE, v).apply()
 
@@ -71,5 +77,6 @@ class Prefs(context: Context) {
         const val HOLD_MS = "hold_ms"
         const val SHOW_MESSAGE = "show_message"
         const val REFRESH_ACTION = "refresh_action"
+        const val EXTRA_KEY_CODE = "extra_key_code"
     }
 }

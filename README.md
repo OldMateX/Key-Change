@@ -27,6 +27,9 @@ Install Shizuku and start it (on Android 11 without root, with wireless debuggin
 
 If a button is set to something that needs Shizuku and it is not ready when Key Change starts (after a reboot, say), a notification tells you and takes you to Shizuku; it disappears by itself once Shizuku connects. It has its own notification channel, so sound, vibration or silence is chosen in Android's notification settings for Key Change (Advanced > Notification settings).
 
+## An extra button
+Besides the two volume buttons, one more button can be given its own short and long press (for example the front button of a Boox Nova or Flow). On the main screen choose "Choose the button (press it)": Key Change shows the key code of whatever you press, and you tap "Use this button". The extra button then has the same Short press and Long press choosers as the volume buttons. A system key (Home, Back, Recent apps) is protected: its short press can be replaced but never set to "Does nothing", and Key Change warns that a long press would also send a normal press first (set Short press to Back, or Normal on release, to avoid that). If nothing shows when you press, the device is not passing that button to apps, and Key Change cannot see it. If the device's own settings also give the button a long-press action, set that to none so it does not compete. The two volume buttons together (the "both buttons" action) are unchanged and do not involve the extra button.
+
 ## Screen refresh on other devices
 Advanced > Screen refresh holds the broadcast action the Refresh screen actions send. You can type it in, reset it to the Hanvon one, test it, or use **Learn refresh**: Key Change listens to the system log through Shizuku for 15 seconds while you trigger your device's own refresh, suggests the broadcast actions it saw, and saves the one you confirm. Shizuku is only needed for that one step; the saved broadcast is sent by the app itself and keeps working with Shizuku stopped. This only covers devices whose refresh is an ordinary broadcast. Onyx Boox devices use an ordinary broadcast too (`onyx.android.intent.action.REFRESH_SCREEN`, offered as "Use the Onyx Boox one"); Learn refresh also reads the system's broadcast history, because the Boox never writes it to the log. Devices that refresh some other way (a vendor service or SDK call) are not covered. Sending the F4 key (which also refreshes a Boox) would need Shizuku.
 
@@ -44,6 +47,7 @@ All code is under `app/src/main/kotlin/io/github/oldmatex/keychange/`.
 | `KeyChangeService.kt` | The accessibility service: receives the volume keys, feeds the tracker, runs the actions. |
 | `Prefs.kt` | Saves and loads the settings. |
 | `MainActivity.kt`, `AdvancedActivity.kt`, `UiStyle.kt` | The screens and the black-and-white look. |
+| `DetectActivity.kt`, `KeyDetector.kt` | The "press the button" screen that finds an extra button's key code. |
 | `AppLister.kt` | Finds the installed apps for "Open app". |
 | `ShizukuBridge.kt`, `shizuku/InjectService.kt`, `aidl/.../IInjectService.aidl` | Shizuku connection and the helper that injects key presses with shell rights. |
 | `RefreshSender.kt`, `logic/RefreshFinder.kt` | Sending the refresh broadcast; picking likely refresh actions out of a recorded log (unit-tested). |

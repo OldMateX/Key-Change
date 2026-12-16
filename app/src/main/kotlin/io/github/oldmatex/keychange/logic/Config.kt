@@ -1,7 +1,19 @@
 package io.github.oldmatex.keychange.logic
 
-/** The buttons Key Change can give a long-press action. */
-enum class Key { VOLUME_DOWN, VOLUME_UP }
+/**
+ * The buttons Key Change can handle. The two volume buttons are built in; [EXTRA_BUTTON] is one more button of the
+ * user's choosing (for example the front button of a Boox), whose key code is stored in [Config.extraKeyCode].
+ */
+enum class Key { VOLUME_DOWN, VOLUME_UP, EXTRA_BUTTON }
+
+/** [Config.extraKeyCode] value meaning "no extra button chosen". */
+const val NO_KEY = 0
+
+/**
+ * Android key codes that must keep working: Home (3), Back (4) and Recent apps (187). Setting such a button's short press
+ * to "Does nothing" could leave the device hard to use, so that one choice is not allowed for them (it counts as Normal).
+ */
+val ESSENTIAL_KEY_CODES: Set<Int> = setOf(3, 4, 187)
 
 /** What a long press does. */
 enum class ActionType(val label: String) {
@@ -76,15 +88,37 @@ data class Config(
     val refreshAction: String = DEFAULT_REFRESH_ACTION,
     val volumeDown: KeyConfig = KeyConfig(),
     val volumeUp: KeyConfig = KeyConfig(),
+    /** The extra button's settings; only used while [extraKeyCode] is not [NO_KEY]. */
+    val extra: KeyConfig = KeyConfig(),
+    /** Android key code of the extra button, or [NO_KEY]. Chosen with the "press it" detector. */
+    val extraKeyCode: Int = NO_KEY,
     /** The third input: both volume buttons pressed together. Only [KeyConfig.action] and [KeyConfig.appPackage] are used. */
     val chord: KeyConfig = KeyConfig(),
 ) {
     /** The settings of one button. */
-    fun forKey(key: Key): KeyConfig = if (key == Key.VOLUME_DOWN) volumeDown else volumeUp
+    fun forKey(key: Key): KeyConfig = when (key) {
+        Key.VOLUME_DOWN -> volumeDown
+        Key.VOLUME_UP -> volumeUp
+        Key.EXTRA_BUTTON -> extra
+    }
+
+    /** Whether the extra button is a system key (Home, Back, Recent apps) that must not be disabled. */
+    val extraIsEssential: Boolean
+        get() = extraKeyCode in ESSENTIAL_KEY_CODES
+
+    /**
+     * What a short press of [key] does, with the safety rule applied: an essential extra button can never be set to
+     * "Does nothing" (that counts as Normal).
+     */
+    fun shortFor(key: Key): ShortPress {
+        val short = forKey(key).short
+        return if (key == Key.EXTRA_BUTTON && extraIsEssential && short == ShortPress.NOTHING) ShortPress.NORMAL else short
+    }
 
     /** True if any button's setting needs Shizuku (used for the crossed-out options, the status line and the reminders). */
     val usesShizuku: Boolean
-        get() = volumeDown.short.needsShizuku || volumeUp.short.needsShizuku
+        get() = volumeDown.short.needsShizuku || volumeUp.short.needsShizuku ||
+            (extraKeyCode != NO_KEY && extra.short.needsShizuku)
 }
 
 /** The allowed range and steps of the hold time (the time a button must be held for a long press), in milliseconds. */

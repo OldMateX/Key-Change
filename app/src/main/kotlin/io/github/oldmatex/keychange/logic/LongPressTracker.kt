@@ -83,10 +83,11 @@ class LongPressTracker(
             val keyCfg = cfg.forKey(key)
             val ready = shizukuReady()
 
-            // Both buttons together: the other one is still down, young enough, and not yet a long press.
+            // Both buttons together (the two volume buttons only): the other one is still down, young enough, and not yet a long press.
+            val isVolume = key != Key.EXTRA_BUTTON
             val otherKey = if (key == Key.VOLUME_DOWN) Key.VOLUME_UP else Key.VOLUME_DOWN
             val other = states.getValue(otherKey)
-            if (cfg.enabled && cfg.chord.active && other.isDown && !other.fired && !other.chord &&
+            if (isVolume && cfg.enabled && cfg.chord.active && other.isDown && !other.fired && !other.chord &&
                 state.downAt - other.downAt <= Limits.coerceHold(cfg.holdMs)
             ) {
                 cancel(other)
@@ -101,9 +102,9 @@ class LongPressTracker(
                 return true
             }
 
-            var mode = if (cfg.enabled) keyCfg.short.effective(ready) else ShortPress.NORMAL
+            var mode = if (cfg.enabled) cfg.shortFor(key).effective(ready) else ShortPress.NORMAL
             // Hold a normal press back until release, so it cannot leak out before a chord's second button arrives.
-            if (cfg.enabled && cfg.chord.active && mode == ShortPress.NORMAL && ready) mode = ShortPress.NORMAL_ON_RELEASE
+            if (isVolume && cfg.enabled && cfg.chord.active && mode == ShortPress.NORMAL && ready) mode = ShortPress.NORMAL_ON_RELEASE
             state.mode = mode
             if (!cfg.enabled || !keyCfg.active) return state.swallowed // no long press: only the short-press setting matters
             val t = Runnable {
