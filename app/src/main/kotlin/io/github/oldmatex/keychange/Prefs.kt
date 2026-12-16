@@ -3,6 +3,7 @@ package io.github.oldmatex.keychange
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.oldmatex.keychange.logic.ActionType
+import io.github.oldmatex.keychange.logic.DEFAULT_NORMAL_APPS
 import io.github.oldmatex.keychange.logic.DEFAULT_REFRESH_ACTION
 import io.github.oldmatex.keychange.logic.Config
 import io.github.oldmatex.keychange.logic.Key
@@ -24,6 +25,7 @@ class Prefs(context: Context) {
         refreshAction = p.getString(REFRESH_ACTION, null) ?: DEFAULT_REFRESH_ACTION,
         volumeDown = loadKey(Key.VOLUME_DOWN),
         volumeUp = loadKey(Key.VOLUME_UP),
+        normalApps = p.getStringSet(NORMAL_APPS, null)?.toSet() ?: DEFAULT_NORMAL_APPS,
         extra = loadKey(Key.EXTRA_BUTTON),
         extraKeyCode = p.getInt(EXTRA_KEY_CODE, NO_KEY),
         chord = KeyConfig(
@@ -52,6 +54,9 @@ class Prefs(context: Context) {
     /** The broadcast action behind "Refresh screen" (blank switches refresh off). */
     fun setRefreshAction(action: String) = p.edit().putString(REFRESH_ACTION, action.trim()).apply()
 
+    /** The apps where the volume buttons keep their normal behaviour. */
+    fun setNormalApps(apps: Set<String>) = p.edit().putStringSet(NORMAL_APPS, apps).apply()
+
     /** The extra button's Android key code ([NO_KEY] removes the extra button). */
     fun setExtraKeyCode(code: Int) = p.edit().putInt(EXTRA_KEY_CODE, code).apply()
 
@@ -78,5 +83,6 @@ class Prefs(context: Context) {
         const val SHOW_MESSAGE = "show_message"
         const val REFRESH_ACTION = "refresh_action"
         const val EXTRA_KEY_CODE = "extra_key_code"
+        const val NORMAL_APPS = "normal_apps"
     }
 }

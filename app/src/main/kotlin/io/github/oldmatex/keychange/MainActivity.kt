@@ -127,6 +127,7 @@ class MainActivity : Activity() {
         addKeySection(Key.VOLUME_UP, "Volume Up", cfg.volumeUp)
         addExtraSection(cfg)
         addChordSection(cfg)
+        addNormalAppsSection(cfg)
         addShizukuSection(cfg.usesShizuku)
 
         column.addView(label("Hold time", 18f, true))
@@ -182,6 +183,39 @@ class MainActivity : Activity() {
         column.addView(button("Choose a different button") { startActivity(Intent(this, DetectActivity::class.java)) })
         column.addView(button("Remove the extra button") { prefs.setExtraKeyCode(NO_KEY); render() })
         column.addView(gap())
+    }
+
+    /**
+     * The "keep normal volume buttons" block: the apps where the volume keys do their normal job, each with a Remove
+     * button, and an Add button.
+     */
+    private fun addNormalAppsSection(cfg: Config) {
+        column.addView(label("Apps that keep the normal volume buttons", 18f, true))
+        column.addView(label(
+            "In these apps (a reader, say) a short press is always the normal volume / page-turn. With Shizuku running it is sent when you let go, so a long press never also turns a page. Without Shizuku only the short press stays normal.",
+            13f,
+        ))
+        for (pkg in cfg.normalApps.sorted()) {
+            column.addView(button("Remove: ${AppLister.labelFor(this, pkg)}") {
+                prefs.setNormalApps(prefs.load().normalApps - pkg)
+                render()
+            })
+        }
+        column.addView(button("Add an app") { chooseNormalApp() })
+        column.addView(gap())
+    }
+
+    /** Lists the installed apps not already on the list and adds the chosen one. */
+    private fun chooseNormalApp() {
+        val have = prefs.load().normalApps
+        val apps = AppLister.list(this).filter { it.packageName !in have }
+        AlertDialog.Builder(this)
+            .setTitle("Keep normal volume buttons in...")
+            .setItems(apps.map { it.label }.toTypedArray()) { _, i ->
+                prefs.setNormalApps(prefs.load().normalApps + apps[i].packageName)
+                render()
+            }
+            .show()
     }
 
     /** The settings for a button, or (key = null) for "both buttons together". */

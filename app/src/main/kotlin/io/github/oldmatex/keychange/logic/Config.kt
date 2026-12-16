@@ -76,6 +76,12 @@ const val DEFAULT_REFRESH_ACTION = "hanvon.intent.fullrefrsh.user"
 /** The refresh broadcast Onyx Boox devices use (found on a Boox with "dumpsys activity broadcasts"; sending it with adb refreshed the screen). */
 const val ONYX_REFRESH_ACTION = "onyx.android.intent.action.REFRESH_SCREEN"
 
+/**
+ * Apps where the volume buttons keep their normal job (page turns in a reader, say) when the app is in front. KOReader
+ * and EinkBro are offered from the start; the list can be changed on the main screen. A package that is not installed does nothing.
+ */
+val DEFAULT_NORMAL_APPS: Set<String> = setOf("org.koreader.launcher", "info.plateaukao.einkbro")
+
 /** All settings, as the service reads them on every key press. */
 data class Config(
     val enabled: Boolean = true,
@@ -88,6 +94,8 @@ data class Config(
     val refreshAction: String = DEFAULT_REFRESH_ACTION,
     val volumeDown: KeyConfig = KeyConfig(),
     val volumeUp: KeyConfig = KeyConfig(),
+    /** Packages of the apps where the volume buttons keep their normal behaviour (see [isNormalApp]). */
+    val normalApps: Set<String> = DEFAULT_NORMAL_APPS,
     /** The extra button's settings; only used while [extraKeyCode] is not [NO_KEY]. */
     val extra: KeyConfig = KeyConfig(),
     /** Android key code of the extra button, or [NO_KEY]. Chosen with the "press it" detector. */
@@ -101,6 +109,9 @@ data class Config(
         Key.VOLUME_UP -> volumeUp
         Key.EXTRA_BUTTON -> extra
     }
+
+    /** Whether [packageName] (the app in front) is on the "keep normal volume buttons" list. */
+    fun isNormalApp(packageName: String?): Boolean = packageName != null && packageName in normalApps
 
     /** Whether the extra button is a system key (Home, Back, Recent apps) that must not be disabled. */
     val extraIsEssential: Boolean

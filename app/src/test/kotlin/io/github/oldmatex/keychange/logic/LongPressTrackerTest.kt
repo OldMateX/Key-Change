@@ -17,8 +17,9 @@ class LongPressTrackerTest {
     private val chords = mutableListOf<ActionType>()
     private val tracker = LongPressTracker(
         clock, { config }, { k, kc, _ -> fired += k to kc.action }, { ready }, { k, m -> shorts += k to m },
-        { kc, _ -> chords += kc.action },
+        { kc, _ -> chords += kc.action }, { foreground },
     )
+    private var foreground: String? = null
     private val hold get() = config.holdMs
 
     @Test fun shortPressDoesNothingAndIsNeverSwallowed() {
@@ -415,5 +416,56 @@ class LongPressTrackerTest {
         val c = Config(extra = KeyConfig(short = ShortPress.PAGE_DOWN))
         assertFalse(c.usesShizuku)
         assertTrue(c.copy(extraKeyCode = 131).usesShizuku)
+    }
+
+    // ---- apps that keep the normal volume buttons ----
+
+    @Test fun inAListedAppAVolumeKeyWithALongPressIsHeldAndSentOnRelease() {
+        foreground = "org.koreader.launcher"
+        assertTrue(tracker.onDown(Key.VOLUME_DOWN, 0))
+        clock.advance(hold - 1)
+        assertTrue(tracker.onUp(Key.VOLUME_DOWN))
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.NORMAL_ON_RELEASE), shorts)
+    }
+
+    @Test fun inAListedAppALongPressDoesNotAlsoSendANormalPress() {
+        foreground = "org.koreader.launcher"
+        tracker.onDown(Key.VOLUME_DOWN, 0); clock.advance(hold); tracker.onUp(Key.VOLUME_DOWN)
+        assertEquals(1, fired.size)
+        assertTrue(shorts.isEmpty())
+    }
+
+    @Test fun inAListedAppWithoutShizukuTheShortPressJustPassesThrough() {
+        foreground = "org.koreader.launcher"
+        ready = false
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+        assertTrue(shorts.isEmpty())
+    }
+
+    @Test fun inAListedAppAShortPressSettingIsOverriddenByTheNormalOne() {
+        foreground = "info.plateaukao.einkbro"
+        config = config.copy(volumeDown = KeyConfig(ActionType.HOME, short = ShortPress.PAGE_DOWN))
+        tracker.onDown(Key.VOLUME_DOWN, 0); clock.advance(hold - 1); tracker.onUp(Key.VOLUME_DOWN)
+        assertEquals(listOf(Key.VOLUME_DOWN to ShortPress.NORMAL_ON_RELEASE), shorts)
+    }
+
+    @Test fun inAListedAppAKeyWithNoLongPressIsLeftAlone() {
+        foreground = "org.koreader.launcher"
+        config = config.copy(volumeUp = KeyConfig(ActionType.NONE))
+        assertFalse(tracker.onDown(Key.VOLUME_UP, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_UP))
+    }
+
+    @Test fun inAnUnlistedAppNothingChanges() {
+        foreground = "some.other.app"
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
+        assertFalse(tracker.onUp(Key.VOLUME_DOWN))
+    }
+
+    @Test fun theListIsEditable() {
+        config = config.copy(normalApps = setOf("a.b"))
+        foreground = "org.koreader.launcher"
+        assertFalse(tracker.onDown(Key.VOLUME_DOWN, 0))
     }
 }

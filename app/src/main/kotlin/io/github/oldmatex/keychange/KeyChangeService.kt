@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import io.github.oldmatex.keychange.logic.ActionType
 import io.github.oldmatex.keychange.logic.Clock
@@ -40,7 +41,7 @@ class KeyChangeService : AccessibilityService() {
     /** The timing logic. Its callbacks are the functions below that touch Android (run an action, send a key). */
     private val tracker by lazy {
         LongPressTracker(
-            clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress, ::runChord,
+            clock, { prefs.load() }, ::runAction, { ShizukuBridge.isReady() }, ::runShortPress, ::runChord, { foreground },
         )
     }
 
@@ -60,8 +61,26 @@ class KeyChangeService : AccessibilityService() {
         }, 3000)
     }
 
+    /** The app currently in front (its package name), learned from window changes; null until the first one. */
+    @Volatile private var foreground: String? = null
+
+    /** Packages of the installed keyboards, whose windows must not count as "the app in front". Looked up on first use. */
+    private val keyboardPackages by lazy {
+        runCatching {
+            getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    /**
+     * Learns which app is in front from window changes. Only the package name is read (the service cannot read window
+     * contents). The system UI, system dialogs and keyboards are ignored so that, for example, pulling down the
+     * notification shade over KOReader does not make Key Change think KOReader has gone.
+     */
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        // Nothing to do: this service exists for its key filter only.
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == "com.android.systemui" || pkg == "android" || pkg in keyboardPackages) return
+        foreground = pkg
     }
 
     /** Android asks the service to stop what it is doing: forget any press in progress. */

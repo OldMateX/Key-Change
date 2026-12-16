@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="service_description">Key Change times how long you hold the volume buttons and then runs the action you chose, such as opening an app. It never blocks or changes a short press, and sends nothing off the device.</string>
+    <string name="service_description">Key Change times how long you hold the volume buttons (and one extra button you may choose) and then runs the action you chose, such as opening an app. It learns which app is in front, by name only, so that chosen apps (a reader, say) keep the normal volume buttons. It never reads what is on screen and sends nothing off the device.</string>
 </resources>

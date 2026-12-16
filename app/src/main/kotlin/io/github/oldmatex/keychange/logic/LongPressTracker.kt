@@ -35,6 +35,9 @@ interface Clock {
  * @param shizukuReady asked on every key-down
  * @param shortPress called on release for a swallowed press that was a short one, with what it should now do
  * @param fireChord called once when both buttons are pressed together
+ * @param foregroundPackage the app in front, or null if not known. In an app on [Config.normalApps] a volume button that
+ *   has a long-press action is held back and sent as a normal press on release (needs Shizuku), so a long press never
+ *   also page-turns; without Shizuku only the short press stays normal.
  */
 class LongPressTracker(
     private val clock: Clock,
@@ -43,6 +46,7 @@ class LongPressTracker(
     private val shizukuReady: () -> Boolean = { false },
     private val shortPress: (Key, ShortPress) -> Unit = { _, _ -> },
     private val fireChord: (KeyConfig, Config) -> Unit = { _, _ -> },
+    private val foregroundPackage: () -> String? = { null },
 ) {
     /** What is known about one button's current press. */
     private class State {
@@ -103,6 +107,11 @@ class LongPressTracker(
             }
 
             var mode = if (cfg.enabled) cfg.shortFor(key).effective(ready) else ShortPress.NORMAL
+            // In a "keep normal volume buttons" app the short press is always the normal one. With a long press set it is
+            // sent on release, so a long press does not also act as a short one; without Shizuku it just passes through.
+            if (cfg.enabled && isVolume && cfg.isNormalApp(foregroundPackage())) {
+                mode = if (keyCfg.active && ready) ShortPress.NORMAL_ON_RELEASE else ShortPress.NORMAL
+            }
             // Hold a normal press back until release, so it cannot leak out before a chord's second button arrives.
             if (isVolume && cfg.enabled && cfg.chord.active && mode == ShortPress.NORMAL && ready) mode = ShortPress.NORMAL_ON_RELEASE
             state.mode = mode
