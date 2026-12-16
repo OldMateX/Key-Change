@@ -34,6 +34,7 @@ object RefreshFinder {
     /** Name parts that suggest the name is an intent action rather than a package or class. */
     private val ACTION_PARTS = listOf("intent", "action", "broadcast")
 
+    /** Name endings that mean a file, not an action (e.g. "libeink_refresh.so"). */
     private val FILE_ENDINGS = listOf(".java", ".kt", ".so", ".xml", ".apk", ".jar", ".png", ".cpp", ".c", ".h", ".txt", ".log")
 
     /** Key Change's own names (it would otherwise find itself logging). */

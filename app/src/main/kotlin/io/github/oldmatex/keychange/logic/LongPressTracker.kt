@@ -30,6 +30,7 @@ interface Clock {
  *
  * Everything that touches Android (receiving key events, running the action) is done by the service.
  *
+ * @param clock time source and scheduler
  * @param config read afresh on every key-down, so changes in the settings apply at once
  * @param fire called once per press, when the key has been held for the hold time
  * @param shizukuReady asked on every key-down

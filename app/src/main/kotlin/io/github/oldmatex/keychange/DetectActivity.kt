@@ -20,13 +20,18 @@ import io.github.oldmatex.keychange.logic.ESSENTIAL_KEY_CODES
  */
 class DetectActivity : Activity() {
 
+    /** The saved settings. */
     private lateinit var prefs: Prefs
+
+    /** Shows the key that was pressed, or a hint. */
     private lateinit var result: TextView
+    /** Saves the detected key as the extra button; disabled until a usable key has been pressed. */
     private lateinit var useButton: Button
 
     /** Key code of the last button pressed, or 0 if none yet (or one that cannot be used). */
     private var detected = 0
 
+    /** Main-thread handler for the one-minute timeout. */
     private val handler = Handler(Looper.getMainLooper())
 
     /** Stops listening after a minute so the keys are never swallowed for long. */

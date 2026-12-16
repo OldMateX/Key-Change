@@ -61,8 +61,11 @@ enum class ShortPress(val label: String, val needsShizuku: Boolean) {
  * [short] is what a short press does. The two are independent.
  */
 data class KeyConfig(
+    /** What a long press does. */
     val action: ActionType = ActionType.NONE,
+    /** The app to open when [action] is [ActionType.OPEN_APP]; null until one is chosen. */
     val appPackage: String? = null,
+    /** What a short press does. */
     val short: ShortPress = ShortPress.NORMAL,
 ) {
     /** Whether the long press does anything. Open app with no app chosen does nothing. */
@@ -84,15 +87,20 @@ val DEFAULT_NORMAL_APPS: Set<String> = setOf("org.koreader.launcher", "info.plat
 
 /** All settings, as the service reads them on every key press. */
 data class Config(
+    /** Master switch: when false every key behaves as if Key Change were not installed. */
     val enabled: Boolean = true,
+    /** How long a button must be held for a long press, in milliseconds (see [Limits]). */
     val holdMs: Long = Limits.HOLD_DEFAULT,
+    /** Troubleshooting: show a short message whenever a long press fires. */
     val showMessage: Boolean = false,
     /**
      * The broadcast action sent by the "Refresh screen" actions. Blank = refresh does nothing. It is an ordinary
      * broadcast, so it works without Shizuku; Shizuku is only used (once) to help find it.
      */
     val refreshAction: String = DEFAULT_REFRESH_ACTION,
+    /** The Volume Down button's settings. */
     val volumeDown: KeyConfig = KeyConfig(),
+    /** The Volume Up button's settings. */
     val volumeUp: KeyConfig = KeyConfig(),
     /** Packages of the apps where the volume buttons keep their normal behaviour (see [isNormalApp]). */
     val normalApps: Set<String> = DEFAULT_NORMAL_APPS,
@@ -134,9 +142,13 @@ data class Config(
 
 /** The allowed range and steps of the hold time (the time a button must be held for a long press), in milliseconds. */
 object Limits {
+    /** Shortest hold time offered (ms). */
     const val HOLD_MIN = 300L
+    /** Longest hold time offered (ms). */
     const val HOLD_MAX = 1500L
+    /** Hold time used until the user changes it (ms). */
     const val HOLD_DEFAULT = 500L
+    /** How much Shorter / Longer changes the hold time (ms). */
     const val HOLD_STEP = 100L
 
     /** Keeps the hold time inside the range the screen offers, whatever is stored. */

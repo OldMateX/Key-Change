@@ -7,6 +7,7 @@ import io.github.oldmatex.keychange.logic.AppSort
 
 /** Apps offered by "Open app": everything with a launcher icon plus launcher (home) apps, launchers first. */
 object AppLister {
+    /** Every launchable app plus every launcher, ordered by [AppSort] (launchers first). Key Change itself is left out. */
     fun list(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val home = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)

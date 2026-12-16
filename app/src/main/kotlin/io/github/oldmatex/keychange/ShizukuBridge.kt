@@ -88,7 +88,10 @@ object ShizukuBridge {
 
     /** Called when the state may have changed (the screen redraws its status line). */
     fun addListener(l: () -> Unit) { listeners.add(l) }
+    /** Stops telling [l] about changes (call when its screen or service goes away). */
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
+
+    /** Tells every listener that the state may have changed. Works on a copy, so a listener may remove itself. */
     private fun notifyChanged() = listeners.toList().forEach { it() }
 
     /** Starts the helper if Shizuku is running and we are allowed; does nothing otherwise (called again when that changes). */
