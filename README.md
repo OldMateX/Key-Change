@@ -1,14 +1,15 @@
 # Key Change
 
-Give your device's physical buttons (the two volume buttons, plus one more button of your choice) their own **short press** and **long press** actions: open an app, go Home, open Recent apps, take a screenshot, go Back, send a full e-ink refresh, or turn pages. Made for e-ink readers (built on a Hanvon Clear7, Android 11) but works on any Android 8+ device. Free software, no network access, no analytics.
+Give your device's physical buttons (the two volume buttons, plus one more button of your choice) alternative **short press** and **long press** actions: open an app, go Home, open Recent apps, take a screenshot, go Back, send a full e-ink refresh, or turn pages. Made for e-ink readers (built on a Hanvon Clear7, Android 11 and tested on Onyx Boox Flow) but works on any Android 8+ device. Free software, no network access, no analytics.
 
 ## Why it exists
-Most button remappers act on the button the moment it goes down, so a long press also counts as a short one: a page turns before the Home action runs. Key Change never acts on the first press by guessing. It times how long you hold, and, where you want it, holds the normal press back until you let go so that a long press and a short press are never both sent.
+
+I got sick of having to compromise and take extra steps. Most button remappers act on the button the moment it goes down, so a long press also counts as a short one: making KOReader turn multiple pages before the Home action runs. Key Change never acts on the first press, but on the button release. It times how long you hold, and so will only ever trigger a long *or* a short press action, never both.
 
 ## What you can set
-Each button has two independent settings.
-- **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen, Back.
-- **Short press:** Normal, Does nothing, Refresh screen, Back, and, with Shizuku running, Page Up, Page Down, or "Normal, on release".
+Each volume button has two independent settings.
+- **Long press:** Nothing, Open app, Home, Recent apps, Screenshot, Refresh screen, Back, E-ink refresh.
+- **Short press:** Normal (ie original behavour), Does nothing, Refresh screen, Back, and, with Shizuku running, Page Up, Page Down, or "Normal, on release".
 - **Both volume buttons together:** a third input with the same list of actions as a long press.
 - **Extra button:** one more button of your choice (for example a Boox's front button), chosen by pressing it, with the same two settings.
 - **Apps that keep the normal volume buttons:** a list (KOReader and EinkBro to start with) of apps where the volume buttons always do their normal job.
