@@ -1,5 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+}
+
+// Release signing details live in keystore.properties in the project root. That file (and the keystore itself) is
+// private and never committed (see .gitignore). Without it, assembleRelease still works but gives an unsigned APK.
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -10,8 +19,8 @@ android {
         applicationId = "io.github.oldmatex.keychange"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     compileOptions {
@@ -23,9 +32,22 @@ android {
         aidl = true // the small interface to the Shizuku user service (shizuku/IInjectService.aidl)
     }
 
+    signingConfigs {
+        create("release") {
+            if (!keystoreProps.isEmpty) {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Signed only when keystore.properties exists; otherwise the release APK is unsigned (not installable).
+            if (!keystoreProps.isEmpty) signingConfig = signingConfigs.getByName("release")
         }
     }
 }
